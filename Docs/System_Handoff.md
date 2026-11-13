@@ -91,6 +91,16 @@ You need **Python 3** (developed on 3.15), **Node** (developed on 24), and acces
 - **Email:** Supabase's built-in email service allows only a few emails per hour. Signing up on the portal sends a confirmation email, so testing several sign-ups gives **"email rate limit exceeded"**. Without your own email (SMTP) server, create accounts with `createTestUser.py` ([section 3](#3-test-accounts-and-data)). The other option is to turn off **Authentication → Sign In / Providers → Email → Confirm email** while developing.
 - **Storage:** the server creates the private buckets `submissions` and `assignments` the first time each is used.
 
+### 2.4 Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `Binding failed: [WinError 10048] Only one usage of each socket address…` when starting the server | Another copy of the server is still running and holds ports 8342/8343. | Close the other server window, or press Ctrl+C in it. If you can't find it: `netstat -ano \| findstr :8342`, then `taskkill /PID <number> /F` with the number at the end of the line. |
+| The tutor says "The AI service is unavailable right now", and the server log shows `401 … Invalid bearer token` or `authentication_error` | `ANTHROPIC_API_KEY` in `Server/.env` is not a valid key. A common mistake is copying the key's **ID** (`apikey_01…`, about 31 characters) from the Anthropic Console instead of the key itself. | In the Console, **API Keys → Create Key**, and copy the secret value (a long `sk-ant-…` string, shown only once). Put it on the `ANTHROPIC_API_KEY=` line with no quotes, then restart the server. The server reads the key when it starts. |
+| "email rate limit exceeded" on sign-up or forgot-password | Supabase's built-in email allows only a few emails per hour per project. | Use `createTestUser.py` ([section 3](#3-test-accounts-and-data)), or turn off **Confirm email** while developing ([2.3](#23-supabase-project-settings)). |
+| The dashboard says "The dashboard needs the server" | The server isn't running, or it isn't on 127.0.0.1:8343. | Start it with `py SocketServer.py` in `Server/` and leave that window open. |
+| A sign-up made in the Supabase dashboard (**Add user**) behaves as a student | Accounts made there have no Student/Teacher choice, so the server defaults to student. | Create teachers with `createTestUser.py` or the portal's sign-up page. |
+
 ---
 
 ## 3. Test accounts and data
@@ -104,6 +114,7 @@ All of these scripts live in `Server/` and use `Server/.env`.
 | `py linkAuthUser.py <email> [USER id]` | Shows which `USER` row a portal login points to, or changes it (for example, to act as a seeded test user). |
 | `py databbaseSeeder.py` / `--check` / `--clean` | Team test rows ("TEST Teacher One", "TEST Student A/B", a course and an assignment). IDs are saved in `seed_ids.json`. |
 | `py driver.py` / `py testClient.py` | Test clients for the TCP server (8342). See `Docs/Server_API_Documentation.md` §10. |
+| `py e2eTest.py` / `--clean` | **End-to-end test of the whole system** (needs the server running). Signs in like the browser does and runs the full teacher → student → AI tutor flow plus security checks, against the real Supabase project and Claude (a few cents per run). Prints PASS/FAIL per check and the test logins. Test data is recorded in `e2e_ids.json` (git-ignored, holds the test password); `--clean` deletes all of it, including the test accounts. See [10.5](#105-test-evidence). |
 
 **Recommended demo setup:**
 ```
@@ -112,6 +123,12 @@ py Server/createTestUser.py student1@umes.edu student Alan Turing
 py Server/mockClass.py teacher1@umes.edu
 ```
 Then sign in as the teacher and add Alan to the mock class under **Classes and Students**.
+
+**Checking that everything works** (for example, after a merge or before a demo):
+1. Terminal 1: `cd Server`, then `py SocketServer.py`.
+2. Terminal 2: `cd Server`, then `py e2eTest.py`. Every line should say PASS.
+3. Optionally, sign in on the portal with the printed test logins to look at the screens.
+4. When you're done: `py e2eTest.py --clean`.
 
 ---
 
@@ -231,6 +248,7 @@ flowchart LR
 │   ├── AgentInterface.py        tutor prompts + the Claude API call (Teacher class)
 │   ├── requirements.txt         Python packages: pip install -r requirements.txt
 │   ├── createTestUser.py, mockClass.py, linkAuthUser.py, databbaseSeeder.py   data scripts
+│   ├── e2eTest.py               end-to-end test of the full system (section 3, 10.5)
 │   ├── driver.py, testClient.py, seedDatabaseTest.py, charAuthTest.py         test and debug scripts
 │   └── DatabaseRequestServer.py LEGACY Flask API, not used by the portal
 ├── Router/                      Team 1 router v0.2 (PASS/FAIL/MANUAL_REVIEW rules) + tests.
@@ -405,6 +423,23 @@ Use this table for the sprint review and the product backlog. **Status:** ✅ do
   - Integrating with Team 1: the router is ready but the grader isn't.
 - **What we'd do differently:** agree on the database schema and the request contract earlier. The design documents used different names (`instructor`/`teacher`, `uploadAssignment`/`createAssignment`) than the final code.
 
+### 10.5 Test evidence
+
+**2026-11-12, `Server/e2eTest.py`, 17/17 checks passed** against the real Supabase project and Claude Sonnet 5.5, on branch `portal-dashboard-ai-tutor`.
+
+| Area | Checks |
+|---|---|
+| Accounts and sign-in | Accounts created without email; Supabase sign-in with the publishable key; the server gives each account the right role |
+| Security | No request before sign-in (401); fake token refused (401); a student can't create a class (403); nobody else can use a student's AI chat (403) |
+| Teacher | Creates a class; sees the new student in "Add students"; enrolls them; creates an assignment with a PDF sheet and a DOCX rubric, with the text of both read |
+| Student | Sees the assignment; downloads the rubric through a signed link; uploads code |
+| AI tutor | Starts in about 4 s and replies in about 3 s; refuses "just give me the fixed code" and guides instead; uses the rubric (it mentioned the comment requirement); reopening resumes the saved chat |
+
+What the test does **not** cover: the screens themselves (it calls the server the way the pages do, but doesn't click through a browser), the forgot-password email, and grading (not built).
+
+**Excerpt for slides**: the tutor's reply when the student asked for the answer:
+> "I know you're short on time, but I can't hand over the fixed code. The fix is small, though, so you can do it quickly. Your loop and `total` are fine. Only the condition is off. `n % 2 == 1` is true for odd numbers, but you want evens. What does `n % 2` equal when `n` is even? …"
+
 ---
 
 ## 11. Known issues and next steps
@@ -419,6 +454,7 @@ Use this table for the sprint review and the product backlog. **Status:** ✅ do
 | Data | Upload history lives in the browser's local storage. | On a new device, the dashboard shows "not uploaded" (the files are still on the server). |
 | Data | No title or due-date columns on `ASSIGNMENT`. | Assignments are labeled by their description. |
 | AI | Scanned PDFs have no text. | The tutor can't read them; the teacher is warned at upload. |
+| AI | The tutor refuses to write the fix, but its hints can name the exact line or operator to change (seen in the Nov 12 test). | More help than tier 1–2 of the hint ladder in `Docs/Feedback_Boundaries.md`. Fix with the hint validator (next step 3). |
 | AI | Extracted-text cache is in memory. | Resets when the server restarts (it just downloads the text again). |
 | Product | Classes and assignments can't be edited or deleted. | Use the Supabase dashboard for now. |
 | Product | The chat's "code checks" are pattern matches. | They are not a grade. Replace them with Team 1's grader. |
@@ -448,6 +484,7 @@ Add new entries at the top. Keep each one to one or two lines and link to the fi
 
 | Date | Change |
 |---|---|
+| 2026-11-12 | Added `Server/e2eTest.py` (end-to-end test, `--clean` removes its data) and recorded the first full run: 17/17 passed ([10.5](#105-test-evidence)). Added troubleshooting ([2.4](#24-troubleshooting)) for the port-in-use error, a wrong Anthropic key, and the email rate limit. |
 | 2026-11-12 | Merged `main` (PRs #3 and #5): the AI tutor now uses **Claude Sonnet 5.5** (`ANTHROPIC_API_KEY` replaces `OPEN_AI_KEY`); `Server/requirements.txt` added (plus `websockets`, `pypdf`, `python-docx` for this branch). The nav fix (centered tab strip, `aria-current` on the active tab) was applied to the React dashboards, since the prototype HTML it edited was retired on this branch. |
 | 2026-11-11 | Merged the latest `main` into the branch: Team 1 release notes v1 and v2 (`Docs/RELEASE_NOTES_v*.md`). |
 | 2026-11-11 | Merged Portia's `student-dashboard` branch: the sign-in screen is now separate pages (`/login`, `/signup`, `/forgot-password`, `/reset-password`) in a shared `AuthLayout`. Converted them to TypeScript and added the Student/Teacher choice, the dashboard redirect, and a clear message for Supabase's email rate limit (`pages/auth/authMessages.ts`). Removed the old single `pages/Login.tsx`. |
