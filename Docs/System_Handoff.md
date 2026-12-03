@@ -288,6 +288,7 @@ Note: the root `.gitignore` ignores **every** folder named `lib/` (a Python temp
 | `ASSIGNMENT` | `id`, `created_at`, `Course_id`, `Teacher_id`, `resource_link`, `rubrik_link`, `Description` | The links point into the `assignments` bucket, or are `""` when there's no file. There is no title or due-date column yet. |
 | `Submission` | `id`, `Assign_id`, `Student_id`, `Submission_link` | One row per upload; uploads are never overwritten. |
 | `AI_Conversations` | `id` (= the submission id), `created_at`, `Responses` (JSON), `Tokens_used`, `Evaluation_score`, `AI_Score` | One conversation per submission. `Responses` is the history list, or `{"history": [...], "state": {...}}` when the chat has a Path A / Path B state (path, tier, issues, events, hint-validator log). The score columns are not filled yet. |
+| `Review_Sessions` | `id`, `submission_id` (unique), `user_id`, `assignment_id`, `attempt_number`, `route`, `reason_code`, `path`, `status`, `current_question`, `retry_number`, `questions`, `scores`, `evaluator_version`, `created_at`, `updated_at` | WS4 session state from the `session-state-progress` branch, one row per routed submission. **Create it first** by running [setup_review_sessions.sql](../Server/setup_review_sessions.sql) in the Supabase SQL editor (RLS on, server key only). Details: [Session_State.md](Session_State.md). Not yet read by the tutor or the dashboards. |
 
 ### 7.2 Storage buckets (private)
 
@@ -318,6 +319,10 @@ Supabase Auth keeps each account's `user_metadata` (`first_name`, `last_name`, `
 | `createSubmission` | POST | student | Saves uploaded text (up to 200 KB). The student must be enrolled. |
 | `startAIConversation` | POST | student | Checks the submission (Path A / B), then starts the tutor on it, or resumes the saved one. Owner only. Replies include `PATH`, `STATUS`, `TIER`. |
 | `sendAIMessage` | POST | student | One chat turn (Path B replies go through the hint validator). Owner only. Up to 4,000 characters per message, and a 50,000-token budget per conversation. |
+| `routeSubmission` | POST | evaluator / test clients | Runs the WS2 router (`Router/router_endpoint.py`) on the given results (`submissionID`, `uploadValid`, `compileStatus`, `errorStatus`, `testsPassed`, `testsTotal`, `threshold`) and returns `PASS` / `FAIL` / `MANUAL_REVIEW` / `REJECTED`. Except for `REJECTED`, it also creates or updates the `Review_Sessions` row (PASS → path A, FAIL → B, MANUAL_REVIEW → instructor/escalated). **No ownership check** (see [11](#11-known-issues-and-next-steps)). |
+| `sessionInfo` | GET | student | The caller's session for `SUBMISSIONID`. Owner only (403 otherwise). |
+| `updateSession` | POST | student | Changes `current_question`, `retry_number`, `status` or `questions` on the caller's session. Owner only. |
+| `recordAnswer` | POST | student | Appends `{QUESTION, ANSWER, SCORE 1–5}` to the caller's session `scores`. Owner only. |
 
 **Adding a request:**
 1. Put the logic in a service class, as the existing ones do.
@@ -511,6 +516,7 @@ What the test does **not** cover: the screens themselves (it calls the server th
 | Security | Anyone can sign up as a **teacher**. | A student could create classes. Fix: approval by an admin, or an invite code. |
 | Security | GET lookups (`userInfo`, `getCourseInfo`, `AssignmentInfo`, `Enrollement`) don't check permissions. | Any signed-in user can read any class or assignment by id. |
 | Security | The TCP port (8342) trusts the `USERID` it is sent. | Only local test clients should use it; never expose it. |
+| Security | `routeSubmission` takes the test results from the caller and doesn't check who owns the submission. | Any signed-in browser could write a PASS session for any submission id. Low impact for now (nothing reads `Review_Sessions` yet), but once it drives the tutor it should only be called by the evaluator on the server side. |
 | Data | Upload history lives in the browser's local storage. | On a new device, the dashboard shows "not uploaded" (the files are still on the server). |
 | Data | No title or due-date columns on `ASSIGNMENT`. | Assignments are labeled by their description. |
 | AI | Scanned PDFs have no text. | The tutor can't read them; the teacher is warned at upload. |
@@ -550,6 +556,7 @@ Add new entries at the top. Keep each one to one or two lines and link to the fi
 
 | Date | Change |
 |---|---|
+| 2026-12-03 | **Merged every open GitHub branch into `portal-dashboard-ai-tutor`.** `login-cleanup`: removed the placeholder text on the sign-in pages. `session-state-progress`: WS4 review sessions (`routeSubmission`, `sessionInfo`, `updateSession`, `recordAnswer`, `Review_Sessions` table and `setup_review_sessions.sql`, `check_session_state.py`). Its own WebSocket listener was left out because `WebSocketServer.py` already serves 8343 (with login); the session requests were added to `USER_SCOPED_*`, and `check_session_state.py` now runs over TCP 8342. `router-wire-up` / `router-v2` / `router-route-submission`: earlier versions of `routeSubmission`, so only `testRouteClient.py` was kept. `faith-chatbox-integration`: its JSX chatbox and bridge were replaced by `ChatBox.tsx` + `WebSocketServer.py`, so only `student-portal/.env.example` was kept (WS variable renamed to `VITE_SERVER_WS_URL`). |
 | 2026-12-03 | **Fixed `WinError 10035` with two browsers open.** All request threads shared one Supabase client (HTTP/2, not thread safe), so simultaneous requests failed ("Your classes couldn't be loaded: Internal Server error: [WinError 10035]…"). `DataBaseHandler.supabase` now gives each thread its own client ([DataBaseHandler.py](../Server/DataBaseHandler.py)). Stress test, 24 threads × 3 rounds: 46 of 72 failed before, 0 after. |
 | 2026-12-03 | **`USER.AUTH_ID`** (added in Supabase: uuid, unique, foreign key to `auth.users` with ON DELETE CASCADE). `AuthService` finds a login's row by `AUTH_ID` first, then claims an older `app_metadata` link, then creates a row with `AUTH_ID`; `createTestUser.py` creates the login first and the row with `AUTH_ID`; `linkAuthUser.py` moves `AUTH_ID`. Fixes the leftover rows from logins deleted in Supabase (rows 42, 43). |
 | 2026-12-03 | **Fixed duplicate accounts.** When one browser logged in on several connections at once (React StrictMode in development, several tabs, reconnects), each login could create its own `USER` row; classes made on one connection were then owned by a row the account no longer pointed to. `AuthService._find_or_create` now re-reads the account inside the per-account lock ([AuthService.py](../Server/AuthService.py)). Reproduced with 6 simultaneous logins: 6 rows before, 1 after. |

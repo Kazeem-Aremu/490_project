@@ -391,6 +391,25 @@ Feeds the teacher's **Student Progress** tab. Only the teacher who owns `COURSEI
 
 There is one row per student who uploaded, taken from their latest checked version. `PATH` is `null` if no upload has been checked yet (the student hasn't opened the chat). `CONCEPT`, `SYMPTOM` and `DEFECT` describe the issue being worked on and are shown only to the teacher. `BLOCKEDHINTS` counts drafts the hint validator stopped.
 
+### 5.8 Router and review sessions (WS4): routeSubmission, sessionInfo, updateSession, recordAnswer
+
+Merged from `session-state-progress`. These need the `Review_Sessions` table: run `Server/setup_review_sessions.sql` once in Supabase. The full field list is in `Docs/Session_State.md`.
+
+```json
+{"MESSAGE": {"METHOD": "POST", "INFO": "routeSubmission", "PARAMS": {"submissionID": "7", "uploadValid": "true",
+  "compileStatus": "SUCCESS", "errorStatus": "", "testsPassed": "3", "testsTotal": "5", "threshold": "5"}}}
+```
+
+The reply has the router's `route` (`PASS` / `FAIL` / `MANUAL_REVIEW` / `REJECTED`), `reason`, `nextPath` and, unless the route is `REJECTED`, the saved `session` (PASS → path `A`, FAIL → `B`, MANUAL_REVIEW → `instructor` with status `escalated`). It does **not** check who owns the submission.
+
+| Request | Method | PARAMS | Notes |
+|---|---|---|---|
+| `sessionInfo` | GET | `USERID`, `SUBMISSIONID` | Returns `[session]`. `404` if there is none, `403` if it isn't the caller's. |
+| `updateSession` | POST | `USERID`, `SUBMISSIONID`, any of `current_question` (int ≥ 0), `retry_number` (int ≥ 0), `status` (`active`/`retry`/`escalated`/`complete`), `questions` (list) | Owner only. |
+| `recordAnswer` | POST | `USERID`, `SUBMISSIONID`, `QUESTION`, `ANSWER` (strings), `SCORE` (int 1–5) | Appends to `scores`, owner only. |
+
+Over the WebSocket, `USERID` is filled in from the signed-in user. `Server/check_session_state.py` checks all four against the live database over TCP, and `Server/testRouteClient.py` sends the five router scenarios.
+
 ---
 
 ## 6. Using the server from a client
