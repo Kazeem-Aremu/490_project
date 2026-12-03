@@ -30,7 +30,7 @@ WS_PORT = 8343
 
 ## requests whose USERID must be the signed-in user's
 USER_SCOPED_POSTS = {"startAIConversation", "sendAIMessage", "createSubmission", "enrollStudent", "unenrollStudent", "createCourse",
-                     "createAssignment", "assignmentFile"}
+                     "createAssignment", "assignmentFile", "assignmentProgress"}
 USER_SCOPED_GETS = {"StudentList"}
 
 

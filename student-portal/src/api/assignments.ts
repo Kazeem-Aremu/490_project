@@ -1,8 +1,13 @@
 import type { useWebSocket } from "../contexts/ClientContextProvider";
 
 // An assignment from a course. hasFile / hasRubric: the teacher uploaded a PDF or DOCX for it.
-export type Assignment = { id: number; courseName: string; description: string; hasFile: boolean; hasRubric: boolean };
-export type FileKind = "assignment" | "rubric";
+// hasInstructions: private instructor instructions exist. Only the teacher's dashboard ever learns
+// this (from assignmentProgress); students can't see or open them.
+export type Assignment = { id: number; courseName: string; description: string; hasFile: boolean; hasRubric: boolean; hasInstructions?: boolean };
+export type FileKind = "assignment" | "rubric" | "instructions";
+
+// Where a submission is in the review (server: PathB.summary). PATH "B" is guided correction.
+export type PathInfo = { PATH: "A" | "B" | "TUTOR" | null; STATUS?: "active" | "resolved" | "escalated"; TIER?: number; MAXTIER?: number; VERSION?: number; FIXED?: number };
 
 type Request = ReturnType<typeof useWebSocket>["request"];
 type Row = Record<string, unknown>;

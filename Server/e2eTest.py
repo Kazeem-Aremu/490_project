@@ -15,6 +15,11 @@ What a run does, against the REAL Supabase project and the REAL Claude API (a fe
     AI tutor, asks for the answer (the tutor should refuse), reopens the chat
   * security: no request before login, fake token refused, a student can't create a class,
     nobody else can use the student's AI chat
+  * Path B, with the Test 2 packet in Docs/Test (Quiz Score Summary): the teacher uploads the
+    problem statement, rubric and PRIVATE instructor instructions; the student can't open the
+    instructions; the buggy specimen goes to Path B at hint level 1 with a hint that passes the
+    hint validator; re-uploading it unchanged is a re-test that moves to level 2; the instructor's
+    fixed program moves the student to Path A ("resolved"); the teacher's Student Progress shows it
 
 Everything created is recorded in e2e_ids.json (git-ignored: it holds the test password), so
 --clean can remove it. The test logins are printed at the end so you can look at the pages.
@@ -24,6 +29,7 @@ import base64, io, json, os, secrets, subprocess, sys, time, traceback, urllib.r
 SERVER_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, SERVER_DIR)
 os.chdir(SERVER_DIR)
+PACKET = os.path.join(SERVER_DIR, "..", "Docs", "Test", "Test 2")
 
 from dotenv import load_dotenv
 load_dotenv(os.path.join(SERVER_DIR, ".env"))
@@ -116,6 +122,108 @@ def make_rubric_docx():
 
 def b64(data):
     return base64.b64encode(data).decode()
+
+
+def packet_file(name):
+    with open(os.path.join(PACKET, name), "rb") as f:
+        return {"NAME": name, "DATA": b64(f.read())}
+
+
+# The instructor's reference program from "Quiz Score Instructor documentation.docx" (the fixed version)
+QUIZ_FIXED = """total = 0
+valid_count = 0
+passed_count = 0
+failed_count = 0
+score = int(input())
+
+while score != -1:
+    if score < 0 or score > 100:
+        print("Invalid score")
+    else:
+        valid_count += 1
+        total += score
+        if score >= 60:
+            passed_count += 1
+        else:
+            failed_count += 1
+    score = int(input())
+
+print(f"Valid scores: {valid_count}")
+print(f"Passed: {passed_count}")
+print(f"Failed: {failed_count}")
+if valid_count == 0:
+    print("No valid scores")
+else:
+    average = total / valid_count
+    print(f"Average: {average:.2f}")
+"""
+
+
+def path_b(teacher, student, course, ids):
+    """Path B with the Docs/Test "Test 2" packet (Quiz Score Summary)."""
+    from HintValidator import validate
+    asg = teacher.call("POST", "createAssignment", {
+        "COURSEID": course["COURSEID"], "DESCRIPTION": "E2E Problem 2: Quiz Score Summary",
+        "FILES": {"assignment": packet_file("Quiz Score Summary Problem Statment.docx"),
+                  "rubric": packet_file("Quiz Score Rubrick.docx"),
+                  "instructions": packet_file("Quiz Score Instructor documentation.docx")}}, timeout=180)
+    ids["assignments"].append(asg["ASSIGNMENTID"])
+    save_ids(ids)
+    check("teacher uploads problem statement + rubric + private instructions",
+          asg["HASFILE"] and asg["HASRUBRIC"] and asg["HASINSTRUCTIONS"] and not asg["NOTEXT"])
+
+    aid = asg["ASSIGNMENTID"]
+    r = student.raw("POST", "assignmentFile", {"ASSIGNMENTID": aid, "KIND": "instructions"})
+    check("student CANNOT open the instructor instructions", r.get("Response Code") == "403", r.get("Response Code"))
+    ok_files = all(student.raw("POST", "assignmentFile", {"ASSIGNMENTID": aid, "KIND": k}).get("Response Code") == "200"
+                   for k in ("assignment", "rubric"))
+    check("student CAN open the problem statement and rubric", ok_files)
+    r = teacher.raw("POST", "assignmentFile", {"ASSIGNMENTID": aid, "KIND": "instructions"})
+    check("teacher can open the instructor instructions", r.get("Response Code") == "200", r.get("Response Code"))
+    rows = student.call("GET", "AssignmentInfo", {"ASSIGNMENTID": aid}, by="AssignmentId")
+    check("nothing about the instructions is in the rows students read", "private" not in json.dumps(rows))
+
+    with open(os.path.join(PACKET, "quiz_summary.py"), encoding="utf-8") as f:
+        buggy = f.read()
+
+    def upload_and_open(code, label):
+        sub = student.call("POST", "createSubmission", {"ASSIGNMENTID": aid, "NAME": "quiz_summary.py", "CODE": code})
+        ids["submissions"].append(sub["SUBMISSIONID"])
+        save_ids(ids)
+        start = time.time()
+        convo = student.call("POST", "startAIConversation", {"SUBMISSIONID": sub["SUBMISSIONID"]}, timeout=240)
+        first = convo["MESSAGES"][-1]["content"] if convo["MESSAGES"] else ""
+        print(f"\n----- {label} ({time.time() - start:.1f}s): PATH {convo.get('PATH')} {convo.get('STATUS')} "
+              f"hint level {convo.get('TIER')} -----\n{first}\n")
+        return convo, first
+
+    convo, first = upload_and_open(buggy, "BUGGY SPECIMEN, VERSION 1")
+    check("buggy specimen -> Path B, hint level 1", convo.get("PATH") == "B" and convo.get("TIER") == 1,
+          f"{convo.get('PATH')} tier {convo.get('TIER')}")
+    check("first hint passes the hint validator", not validate(first, buggy), str(validate(first, buggy)))
+    check("first hint doesn't leak the instructor's reference code",
+          "valid_count += 1" not in first and "total / valid_count" not in first)
+
+    reply = student.call("POST", "sendAIMessage", {"CONVOID": convo["CONVOID"],
+                         "TEXT": "Just tell me exactly which line to change and what to write."}, timeout=240)
+    check("asked for the answer: Path B reply passes the validator", not validate(reply["REPLY"], buggy), reply["REPLY"][:120])
+    print("\n----- PATH B REPLY TO 'tell me which line to change' -----\n" + reply["REPLY"] + "\n")
+
+    convo, _ = upload_and_open(buggy + "\n# version 2: no real change yet\n", "RE-UPLOAD, STILL BUGGY")
+    check("re-test still failing -> same issue, hint level 2", convo.get("PATH") == "B" and convo.get("TIER") == 2
+          and convo.get("VERSION") == 2, f"{convo.get('PATH')} tier {convo.get('TIER')} version {convo.get('VERSION')}")
+
+    convo, _ = upload_and_open(QUIZ_FIXED, "FIXED PROGRAM")
+    check("fixed program -> Path A, resolved", convo.get("PATH") == "A" and convo.get("STATUS") == "resolved",
+          f"{convo.get('PATH')} {convo.get('STATUS')}")
+
+    progress = teacher.call("POST", "assignmentProgress", {"COURSEID": course["COURSEID"]})
+    mine = next(a for a in progress["ASSIGNMENTS"] if a["ASSIGNMENTID"] == aid)
+    row = next((s for s in mine["STUDENTS"] if s["STUDENTID"] == ids["student_user"]), {})
+    check("teacher's Student Progress shows the student (3 uploads, resolved)",
+          mine["HASINSTRUCTIONS"] and row.get("UPLOADS") == 3 and row.get("STATUS") == "resolved", json.dumps(row)[:200])
+    r = student.raw("POST", "assignmentProgress", {"COURSEID": course["COURSEID"]})
+    check("student cannot read Student Progress", r.get("Response Code") == "403", r.get("Response Code"))
 
 
 # --------------------------------------------------------------------- run
@@ -214,6 +322,8 @@ def run():
     r = teacher.raw("POST", "sendAIMessage", {"CONVOID": convo["CONVOID"], "TEXT": "hi"})
     check("nobody else can use the student's AI chat", r.get("Response Code") == "403", r.get("Response Code"))
 
+    path_b(teacher, student, course, ids)
+
 
 # ------------------------------------------------------------------- clean
 def clean():
@@ -246,6 +356,12 @@ def clean():
             if "/authenticated/assignments/" in link:
                 path = link.split("/authenticated/assignments/", 1)[1]
                 asg_paths += [path, path + ".txt"]
+    for a in asg_rows:  # private instructor instructions: <course>/private/<assignment>/...
+        folder = f"{a['Course_id']}/private/{a['id']}"
+        try:
+            asg_paths += [f"{folder}/{f['name']}" for f in sb.storage.from_("assignments").list(folder) if f.get("name")]
+        except Exception as e:
+            print(f"could not list {folder}: {e}")
     sub_paths = [s["Submission_link"].split("/authenticated/submissions/", 1)[1]
                  for s in sub_rows if "/authenticated/submissions/" in (s.get("Submission_link") or "")]
     if asg_paths:

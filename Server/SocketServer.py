@@ -57,9 +57,11 @@ class Server():
         self.submissions = SubmissionService(self.database, supabase_url)
         self.teachers = TeacherService(self.database)
         self.assignments = AssignmentService(self.database, supabase_url, self.teachers)
-        ## the tutor also gets the text of the teacher's assignment sheet and rubric
+        ## the tutor also gets the text of the teacher's assignment sheet and rubric; the private
+        ## instructor instructions only go to the Path B check (PathB.py), never the student's chat
         self.ai = AIService(self.database, fetch_text=make_submission_fetcher(supabase_host, storage_headers),
-                            assignment_texts=self.assignments.assignment_texts)
+                            assignment_texts=self.assignments.assignment_texts,
+                            instructions_text=self.assignments.instructions_text)
 
 
     ##this function is called and starts up the server
@@ -175,7 +177,19 @@ class Server():
                 return self.error("400", "PARAMS needs integer USERID and COURSEID", original)
             return self.assignments.create_assignment(ids[0], ids[1], params.get("DESCRIPTION"), params.get("FILES"))
 
-        ##Both dashboards: a short-lived link to an assignment's file (KIND "assignment" or "rubric")
+        ##Teacher dashboard: Path A / Path B progress per student, escalations, and which
+        ##assignments have private instructor instructions
+        if info == "assignmentProgress":
+            ids = self.int_params(params, "USERID", "COURSEID")
+            if ids is None:
+                return self.error("400", "PARAMS needs integer USERID and COURSEID", original)
+            problem = self.teachers._own_course(ids[0], ids[1])
+            if problem:
+                return problem
+            return self.ai.course_progress(ids[1], self.assignments.with_instructions(ids[1]))
+
+        ##Both dashboards: a short-lived link to an assignment's file (KIND "assignment" or "rubric";
+        ##"instructions" is teacher only)
         if info == "assignmentFile":
             ids = self.int_params(params, "USERID", "ASSIGNMENTID")
             if ids is None:

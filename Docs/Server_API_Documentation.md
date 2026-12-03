@@ -218,8 +218,8 @@ A conversation belongs to one **submission**, and its ID is the submission ID: `
 
 | `INFO` | `PARAMS` | Success `MESSAGE` |
 |---|---|---|
-| `startAIConversation` | `USERID`, `SUBMISSIONID` (integers) | `{"CONVOID", "RESUMED", "MESSAGES"}` |
-| `sendAIMessage` | `USERID`, `CONVOID` (integers), `TEXT` (string) | `{"CONVOID", "REPLY"}` |
+| `startAIConversation` | `USERID`, `SUBMISSIONID` (integers) | `{"CONVOID", "RESUMED", "MESSAGES", "PATH", ...}` |
+| `sendAIMessage` | `USERID`, `CONVOID` (integers), `TEXT` (string) | `{"CONVOID", "REPLY", "PATH", ...}` |
 | `createSubmission` | `USERID`, `ASSIGNMENTID` (integers), `NAME`, `CODE` (strings) | `{"SUBMISSIONID", "ASSIGNMENTID", "NAME"}` (Section 5.4) |
 
 Any other POST `INFO` returns `400`.
@@ -237,7 +237,7 @@ Any other POST `INFO` returns `400`.
              "PARAMS": {"USERID": 4321, "SUBMISSIONID": 7}}}
 ```
 
-- **First call:** the server fetches the submission file and has the model review it against the assignment `Description`. It then saves the conversation and returns the tutor's greeting:
+- **First call:** the server fetches the submission file and **checks** it (Path A / Path B, below), then has the tutor open the conversation for that path. It saves the conversation and returns the tutor's greeting:
   ```json
   {"Response Code": "200",
    "MESSAGE": {"CONVOID": 7, "RESUMED": false,
@@ -245,6 +245,17 @@ Any other POST `INFO` returns `400`.
   ```
 - **Later calls:** no model call is made. The saved conversation comes back with `"RESUMED": true`, and `MESSAGES` holds the full visible history (`user` and `assistant` turns, oldest first). Use this to reload the chat when the page opens.
 - The internal kickoff prompt (which contains the submission text) is marked hidden and is **never** included in `MESSAGES`.
+- Both replies also say where the submission is in the review (`PathB.summary`), for example
+  `"PATH": "B", "STATUS": "active", "TIER": 1, "MAXTIER": 3, "VERSION": 1, "FIXED": 0`.
+  `PATH` is `"A"` (understanding review), `"B"` (guided correction), or `"TUTOR"` (the check couldn't run, so the general tutor answers). `STATUS` is `active`, `resolved` (Path A after fixing a Path B issue) or `escalated` (sent to the instructor). No issue details are ever sent to the student.
+
+#### Path A / Path B (`PathB.py`, `HintValidator.py`)
+
+1. **The check.** On the first `startAIConversation` for a submission, a private Claude call (`CHECK_RULES`) compares the code with the assignment `Description`, the problem statement text, the rubric text and the **private instructor instructions**, and returns a JSON list of issues. It stands in for Team 1's evaluator, which isn't connected yet; replace `AIService._check` when it is. The student never sees it. If it fails or returns unreadable JSON, `PATH` is `"TUTOR"` and the original general tutor runs, so the student is never marked wrong because of our problem.
+2. **Routing.** No issues → Path A (understanding questions). Issues → Path B at hint level 1, for the **first issue only**.
+3. **Re-tests.** Each new upload of the same assignment by the same student is checked again, with the previous issues passed in. If the issue being worked on is fixed, the next issue starts at level 1, or the student moves to Path A (`resolved`) when none are left. If it is still there, the hint goes up one level. If it is still there after level `MAX_TIER` (3), the status becomes `escalated`: the tutor stops giving hints and the teacher sees it in `assignmentProgress`. The state (version, tier, issues, a history of events and the validator log) is kept in the conversation's stored JSON, so no new tables or columns are needed.
+4. **Hint validator.** Every Path B reply is checked by rules before the student sees it: V1 no code, V2 no line numbers or quoted lines of the student's code, V3 no telling them what to change, V5 no defect codes from the teacher's key. A blocked draft is never stored or shown. The model is asked again with a note on the broken rule, up to 2 times, and then a pre-written hint for that level is used. Every result is logged. (V4, "right tier", is only enforced in the prompt.)
+5. **Privacy.** The instructor instructions only reach the private check. The student's chat gets the current issue's plain-words idea and symptom, plus the teacher's own pre-written hint for the current level when the teacher's documents give one.
 
 How the submission file is read:
 - It is fetched only if `Submission_link` is an `https://` URL on the **same host as `SUPABASE_URL`**. Any other link is ignored, which prevents the server from being used to fetch arbitrary URLs.
@@ -290,7 +301,7 @@ On the first turn it looks for errors in the submission and points to where to l
 | `MAX_TOKENS_PER_CONVO` | 50,000 tokens per conversation (checked before each message) |
 | `Teacher.max_tokens` | 1,024 completion tokens per reply |
 
-- History is stored as a JSON array in the `AI_Conversations` responses column. Token usage accumulates in `Tokens_used`.
+- History is stored as JSON in the `AI_Conversations` responses column: a plain array for general-tutor chats (the original format), or `{"history": [...], "state": {...}}` when the chat has a Path A / Path B state (`AgentInterface.load_conversation` reads both). Token usage, including the check, accumulates in `Tokens_used`.
 - Requests for the same conversation are serialized with a per-submission lock. Two simultaneous `startAIConversation` calls therefore create only one conversation, and simultaneous messages cannot overwrite each other's history.
 - The full history is resent to the model on every message, so each message costs more tokens than the last. The 50,000-token cap is what bounds this.
 
@@ -342,24 +353,43 @@ Used by the portal's teacher dashboard (`TeacherService.py`). Each one checks th
 
 ### 5.6 Assignment files: createAssignment, assignmentFile
 
-`AssignmentService.py`. A teacher who owns `COURSEID` creates an assignment with a `DESCRIPTION` (1 to 4000 characters) and, optionally, an assignment sheet and a rubric. Each file is a **PDF or DOCX** of up to 10 MB, sent base64 encoded. (The WebSocket accepts messages up to 32 MB for this.)
+`AssignmentService.py`. A teacher who owns `COURSEID` creates an assignment with a `DESCRIPTION` (1 to 4000 characters) and, optionally, an assignment sheet (problem statement), a rubric and **instructor instructions** (private). Each file is a **PDF or DOCX** of up to 10 MB, sent base64 encoded. (The WebSocket accepts messages up to 32 MB for this.)
 
 ```json
 {"MESSAGE": {"METHOD": "POST", "INFO": "createAssignment",
              "PARAMS": {"USERID": 30, "COURSEID": 9, "DESCRIPTION": "Homework 2: Loops",
                         "FILES": {"assignment": {"NAME": "hw2.pdf", "DATA": "<base64>"},
-                                  "rubric":     {"NAME": "rubric.docx", "DATA": "<base64>"}}}}}
+                                  "rubric":     {"NAME": "rubric.docx", "DATA": "<base64>"},
+                                  "instructions": {"NAME": "instructor.docx", "DATA": "<base64>"}}}}}
 ```
 ```json
 {"Response Code": "200", "MESSAGE": {"ASSIGNMENTID": 12, "COURSEID": 9, "DESCRIPTION": "Homework 2: Loops",
-                                      "HASFILE": true, "HASRUBRIC": true, "NOTEXT": []}}
+                                      "HASFILE": true, "HASRUBRIC": true, "HASINSTRUCTIONS": true, "NOTEXT": []}}
 ```
 
 - Files go to the private Storage bucket **`assignments`** at `<COURSEID>/<timestamp>-<kind>-<name>`. The bucket is created on first use. Their links are saved in `resource_link` and `rubrik_link` (`""` when no file was sent).
 - The text is extracted with `pypdf` / `python-docx` and saved next to the file as `<path>.txt`. `NOTEXT` lists the files with no readable text, such as scanned PDFs.
-- **AI tutor:** on every turn, `AIService` adds the assignment sheet text and the rubric text to the system prompt, each capped at 15,000 characters and fenced as data. The tutor uses the rubric to guide the student but is told never to give a grade.
+- **Instructor instructions** have no column in `ASSIGNMENT`. They are stored at `<COURSEID>/private/<ASSIGNMENTID>/<timestamp>-instructions-<name>` (+ `.txt`) after the row is inserted. If that upload fails, the row is deleted again. Nothing about them is in the rows that the GET routes return.
+- **AI tutor:** on every turn, `AIService` adds the assignment sheet text and the rubric text to the system prompt, each capped at 15,000 characters and fenced as data. The tutor uses the rubric to guide the student but is told never to give a grade. The instructor instructions are **never** in the tutor's prompt; only the private Path B check reads them (5.3).
 
-`assignmentFile` (`PARAMS: {"USERID", "ASSIGNMENTID", "KIND": "assignment" | "rubric"}`) returns `{"URL", "NAME"}`, a signed link valid for 5 minutes. Only students enrolled in the course and the course's teacher get one (`403` otherwise). It returns `404` if that file was never uploaded.
+`assignmentFile` (`PARAMS: {"USERID", "ASSIGNMENTID", "KIND": "assignment" | "rubric" | "instructions"}`) returns `{"URL", "NAME"}`, a signed link valid for 5 minutes. Only students enrolled in the course and the course's teacher get one (`403` otherwise). `"instructions"` is for the **teacher only**: students get `403 "Only the teacher can open the instructor instructions"`. It returns `404` if that file was never uploaded.
+
+### 5.7 Teacher dashboard: assignmentProgress
+
+Feeds the teacher's **Student Progress** tab. Only the teacher who owns `COURSEID` may call it (`403` otherwise, including for students).
+
+```json
+{"MESSAGE": {"METHOD": "POST", "INFO": "assignmentProgress", "PARAMS": {"USERID": 30, "COURSEID": 9}}}
+```
+```json
+{"Response Code": "200", "MESSAGE": {"COURSEID": 9, "ASSIGNMENTS": [
+  {"ASSIGNMENTID": 12, "HASINSTRUCTIONS": true, "STUDENTS": [
+    {"STUDENTID": 20, "NAME": "TEST Student A", "UPLOADS": 2, "PATH": "B", "STATUS": "active", "TIER": 2, "MAXTIER": 3,
+     "VERSION": 2, "FIXED": 0, "ISSUES": 3, "CONCEPT": "rejected scores are counted", "DEFECT": "R-E1",
+     "SYMPTOM": "Reading 110 makes the valid count one too high.", "CHECKEDAT": "2026-12-02T22:44:10", "BLOCKEDHINTS": 0}]}]}}
+```
+
+There is one row per student who uploaded, taken from their latest checked version. `PATH` is `null` if no upload has been checked yet (the student hasn't opened the chat). `CONCEPT`, `SYMPTOM` and `DEFECT` describe the issue being worked on and are shown only to the teacher. `BLOCKEDHINTS` counts drafts the hint validator stopped.
 
 ---
 
