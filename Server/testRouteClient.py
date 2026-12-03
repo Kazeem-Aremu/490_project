@@ -1,3 +1,9 @@
+"""Manual check that routeSubmission works through the running server.
+
+Start the server first, then run this file. It sends the five router
+scenarios over the socket and prints what the server sends back, so the
+route decision can be seen coming from the server and not just the tests.
+"""
 import socket
 import json
 
