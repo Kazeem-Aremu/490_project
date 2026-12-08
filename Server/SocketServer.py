@@ -16,6 +16,7 @@ from AssignmentService import AssignmentService
 # router.py / router_endpoint.py live in ../Router
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Router"))
 from router_endpoint import handle_route_submission, to_record
+from evaluate_endpoint import handle_evaluate_submission
 
 #HOST = "127.0.0.1"
 #PORT = 8342
@@ -253,6 +254,11 @@ class Server():
 
         if info == "routeSubmission":
             return self.route_submission(original)
+
+        ## routeSubmission takes test results from the caller. evaluateSubmission
+        ## takes the student's code and runs it, so the caller decides nothing.
+        if info == "evaluateSubmission":
+            return handle_evaluate_submission(original)
 
         if info == "updateSession":
             ids = self.int_params(params, "USERID", "SUBMISSIONID")

@@ -1,0 +1,208 @@
+{
+  "assignmentID": "SEL-01",
+  "title": "Campus Workshop Placement (selection only)",
+  "source": "Instructor fixture CSDP490_Team1_Example1_Selection.docx, private acceptance cases S01-S16",
+  "threshold": 16,
+  "minComments": 5,
+  "timeLimitSeconds": 5,
+  "memoryLimitMB": 256,
+  "runHints": [
+    "Read the error at the bottom of the output first. It names the line.",
+    "Your program should read exactly two lines and print exactly one. Check for a leftover input prompt.",
+    "Remove any input() prompt text. The grader supplies the two values with nothing else on the line."
+  ],
+  "tests": [
+    {
+      "name": "S01: score 59, hours 9",
+      "stdin": "59\n9\n",
+      "expect_stdout": "Placement: Foundation",
+      "criterion": "SEL-R5: Foundation is the remaining valid case",
+      "defect": "FND",
+      "hints": [
+        "Which scores are left over once Advanced and Standard are handled?",
+        "A score below 60 should be which placement? (a) Standard, (b) Foundation, (c) Invalid input",
+        "Anything valid that is not Advanced or Standard is Foundation."
+      ]
+    },
+    {
+      "name": "S02: score 60, hours 0",
+      "stdin": "60\n0\n",
+      "expect_stdout": "Placement: Standard",
+      "criterion": "SEL-R5: Standard fallback at score >= 60",
+      "defect": "STD",
+      "hints": [
+        "Trace score 85 with 0 hours by hand and say which branch it lands in.",
+        "A high score with too few hours should be which placement? (a) Advanced, (b) Standard, (c) Invalid input",
+        "When the Advanced test fails, a score of 60 or more is still Standard."
+      ]
+    },
+    {
+      "name": "S03: score 79, hours 10",
+      "stdin": "79\n10\n",
+      "expect_stdout": "Placement: Standard",
+      "criterion": "SEL-R5: Standard fallback at score >= 60",
+      "defect": "STD",
+      "hints": [
+        "Trace score 85 with 0 hours by hand and say which branch it lands in.",
+        "A high score with too few hours should be which placement? (a) Advanced, (b) Standard, (c) Invalid input",
+        "When the Advanced test fails, a score of 60 or more is still Standard."
+      ]
+    },
+    {
+      "name": "S04: score 80, hours 10",
+      "stdin": "80\n10\n",
+      "expect_stdout": "Placement: Advanced",
+      "criterion": "SEL-R4: Advanced needs score >= 80 and hours >= 10",
+      "defect": "ADV",
+      "hints": [
+        "Look at the condition that picks Advanced. How many things have to be true?",
+        "Which is required for Advanced? (a) a high score only, (b) a high score AND enough hours, (c) either one",
+        "Advanced needs score >= 80 and hours >= 10. Both, joined with and."
+      ]
+    },
+    {
+      "name": "S05: score 80, hours 9",
+      "stdin": "80\n9\n",
+      "expect_stdout": "Placement: Standard",
+      "criterion": "SEL-R5: Standard fallback at score >= 60",
+      "defect": "STD",
+      "hints": [
+        "Trace score 85 with 0 hours by hand and say which branch it lands in.",
+        "A high score with too few hours should be which placement? (a) Advanced, (b) Standard, (c) Invalid input",
+        "When the Advanced test fails, a score of 60 or more is still Standard."
+      ]
+    },
+    {
+      "name": "S06: score 100, hours 40",
+      "stdin": "100\n40\n",
+      "expect_stdout": "Placement: Advanced",
+      "criterion": "SEL-R4: Advanced needs score >= 80 and hours >= 10",
+      "defect": "ADV",
+      "hints": [
+        "Look at the condition that picks Advanced. How many things have to be true?",
+        "Which is required for Advanced? (a) a high score only, (b) a high score AND enough hours, (c) either one",
+        "Advanced needs score >= 80 and hours >= 10. Both, joined with and."
+      ]
+    },
+    {
+      "name": "S07: score 0, hours 0",
+      "stdin": "0\n0\n",
+      "expect_stdout": "Placement: Foundation",
+      "criterion": "SEL-R5: Foundation is the remaining valid case",
+      "defect": "FND",
+      "hints": [
+        "Which scores are left over once Advanced and Standard are handled?",
+        "A score below 60 should be which placement? (a) Standard, (b) Foundation, (c) Invalid input",
+        "Anything valid that is not Advanced or Standard is Foundation."
+      ]
+    },
+    {
+      "name": "S08: score -1, hours 10",
+      "stdin": "-1\n10\n",
+      "expect_stdout": "Invalid input",
+      "criterion": "SEL-R3: out-of-range input is rejected",
+      "defect": "RANGE",
+      "hints": [
+        "What does your program do when a value is outside the allowed range?",
+        "Score 101 should give Invalid input. Where does your code check the range? (a) before choosing a placement, (b) after, (c) nowhere",
+        "Check both ranges first, and print Invalid input without a placement when either is out."
+      ]
+    },
+    {
+      "name": "S09: score 101, hours 10",
+      "stdin": "101\n10\n",
+      "expect_stdout": "Invalid input",
+      "criterion": "SEL-R3: out-of-range input is rejected",
+      "defect": "RANGE",
+      "hints": [
+        "What does your program do when a value is outside the allowed range?",
+        "Score 101 should give Invalid input. Where does your code check the range? (a) before choosing a placement, (b) after, (c) nowhere",
+        "Check both ranges first, and print Invalid input without a placement when either is out."
+      ]
+    },
+    {
+      "name": "S10: score 80, hours -1",
+      "stdin": "80\n-1\n",
+      "expect_stdout": "Invalid input",
+      "criterion": "SEL-R3: out-of-range input is rejected",
+      "defect": "RANGE",
+      "hints": [
+        "What does your program do when a value is outside the allowed range?",
+        "Score 101 should give Invalid input. Where does your code check the range? (a) before choosing a placement, (b) after, (c) nowhere",
+        "Check both ranges first, and print Invalid input without a placement when either is out."
+      ]
+    },
+    {
+      "name": "S11: score 80, hours 41",
+      "stdin": "80\n41\n",
+      "expect_stdout": "Invalid input",
+      "criterion": "SEL-R3: out-of-range input is rejected",
+      "defect": "RANGE",
+      "hints": [
+        "What does your program do when a value is outside the allowed range?",
+        "Score 101 should give Invalid input. Where does your code check the range? (a) before choosing a placement, (b) after, (c) nowhere",
+        "Check both ranges first, and print Invalid input without a placement when either is out."
+      ]
+    },
+    {
+      "name": "S12: score 85, hours 0",
+      "stdin": "85\n0\n",
+      "expect_stdout": "Placement: Standard",
+      "criterion": "SEL-R5: Standard fallback at score >= 60",
+      "defect": "STD",
+      "hints": [
+        "Trace score 85 with 0 hours by hand and say which branch it lands in.",
+        "A high score with too few hours should be which placement? (a) Advanced, (b) Standard, (c) Invalid input",
+        "When the Advanced test fails, a score of 60 or more is still Standard."
+      ]
+    },
+    {
+      "name": "S13: score 50, hours 20",
+      "stdin": "50\n20\n",
+      "expect_stdout": "Placement: Foundation",
+      "criterion": "SEL-R5: Foundation is the remaining valid case",
+      "defect": "FND",
+      "hints": [
+        "Which scores are left over once Advanced and Standard are handled?",
+        "A score below 60 should be which placement? (a) Standard, (b) Foundation, (c) Invalid input",
+        "Anything valid that is not Advanced or Standard is Foundation."
+      ]
+    },
+    {
+      "name": "S14: score 100, hours 0",
+      "stdin": "100\n0\n",
+      "expect_stdout": "Placement: Standard",
+      "criterion": "SEL-R5: Standard fallback at score >= 60",
+      "defect": "STD",
+      "hints": [
+        "Trace score 85 with 0 hours by hand and say which branch it lands in.",
+        "A high score with too few hours should be which placement? (a) Advanced, (b) Standard, (c) Invalid input",
+        "When the Advanced test fails, a score of 60 or more is still Standard."
+      ]
+    },
+    {
+      "name": "S15: score 85, hours 11",
+      "stdin": "85\n11\n",
+      "expect_stdout": "Placement: Advanced",
+      "criterion": "SEL-R4: Advanced needs score >= 80 and hours >= 10",
+      "defect": "ADV",
+      "hints": [
+        "Look at the condition that picks Advanced. How many things have to be true?",
+        "Which is required for Advanced? (a) a high score only, (b) a high score AND enough hours, (c) either one",
+        "Advanced needs score >= 80 and hours >= 10. Both, joined with and."
+      ]
+    },
+    {
+      "name": "S16: score 60, hours 10",
+      "stdin": "60\n10\n",
+      "expect_stdout": "Placement: Standard",
+      "criterion": "SEL-R5: Standard fallback at score >= 60",
+      "defect": "STD",
+      "hints": [
+        "Trace score 85 with 0 hours by hand and say which branch it lands in.",
+        "A high score with too few hours should be which placement? (a) Advanced, (b) Standard, (c) Invalid input",
+        "When the Advanced test fails, a score of 60 or more is still Standard."
+      ]
+    }
+  ]
+}

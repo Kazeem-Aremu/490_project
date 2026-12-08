@@ -1,4 +1,6 @@
 import json
+import os
+import sys
 import threading
 import time
 import traceback
@@ -9,6 +11,10 @@ from AgentInterface import (KICKOFF, Teacher, build_kickoff, build_system_prompt
                             load_conversation, submission_in, visible)
 import PathB
 from HintValidator import ESCALATED_FALLBACK, FALLBACK_HINTS, MAX_RETRIES, validate
+
+# WS2's evaluator and router live in the Router/ folder next to Server/
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Router"))
+from evaluator_check import check as ws2_check
 
 MAX_USER_CHARS = 4000
 MAX_FILE_CHARS = 20000
@@ -123,7 +129,22 @@ class AIService:
         return next((states[i] for i in earlier if states.get(i)), None)
 
     def _check(self, assignment, texts, code, previous):
-        """The private check (stand-in for Team 1's evaluator): (issues dict, tokens) or (None, tokens)."""
+        """The check: (issues dict, tokens) or (None, tokens).
+
+        When the instructor has configured tests for this assignment, WS2's
+        evaluator runs the code and the router decides, and the AI is never
+        asked whether the work is correct. That is what the router contract
+        requires. For an assignment with no configured tests the AI check
+        below stands in, and the student is told which one they got.
+        """
+        try:
+            result, decided = ws2_check(assignment, code, previous)
+        except Exception:
+            traceback.print_exc()
+            result, decided = None, False
+        if decided:
+            return result, 0
+
         instructions = None
         if self.instructions_text is not None:
             try:

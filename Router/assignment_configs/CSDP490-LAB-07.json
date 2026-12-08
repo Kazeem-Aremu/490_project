@@ -1,0 +1,16 @@
+{
+  "assignmentID": "CSDP490-LAB-07",
+  "title": "Grade statistics",
+  "instructor": "configured per assignment, not hardcoded in the evaluator",
+  "threshold": 4,
+  "minComments": 1,
+  "timeLimitSeconds": 5,
+  "memoryLimitMB": 256,
+  "tests": [
+    {"name": "average of four grades", "function": "average", "args": [[80, 90, 100, 70]], "expect": 85.0},
+    {"name": "average of one grade",   "function": "average", "args": [[95]], "expect": 95.0},
+    {"name": "empty list returns zero","function": "average", "args": [[]], "expect": 0},
+    {"name": "highest of four",         "function": "highest", "args": [[80, 90, 100, 70]], "expect": 100},
+    {"name": "highest of one",          "function": "highest", "args": [[95]], "expect": 95}
+  ]
+}
