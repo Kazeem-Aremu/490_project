@@ -177,7 +177,7 @@ function ChatBox() {
   const [tutor, setTutor] = useState<Tutor | null>(null);
   const [tutorBusy, setTutorBusy] = useState(false);
   const [evaluation, setEvaluation] = useState<Evaluation | null>(null); // the server's decision
-  const [offline, setOffline] = useState(false); // true when the server could not be reached
+  const [checkError, setCheckError] = useState<string | null>(null); // why the server gave no decision
 
   const analysisDone = checks.length > 0 && checks.every((c) => c.state === "done");
   const passedCount = checks.filter((c) => c.state === "done" && c.pass).length;
@@ -266,11 +266,12 @@ function ChatBox() {
                                               handoff?.submissionId ?? 0, forAssignment);
       results = checksFromEvaluation(decision);
       setEvaluation(decision);
-      setOffline(false);
+      setCheckError(null);
     } catch (e) {
-      console.error("Server:", (e as Error).message);
+      const why = (e as Error).message;
+      console.error("Server:", why);
       results = buildChecks(info.code);
-      setOffline(true);
+      setCheckError(why);
     }
 
     setChecks(results.map((r) => ({ ...r, state: "pending" })));
@@ -461,10 +462,14 @@ function ChatBox() {
                       {evaluation.nextPath === "none" && "This upload does not count as an attempt."}
                     </div>
                   )}
-                  {analysisDone && offline && (
+                  {analysisDone && checkError && (
                     <div className="meta" style={{ marginTop: 12 }}>
-                      Could not reach the server, so these checks read the file without
-                      running it. No decision was made.
+                      No decision was made: {checkError}. The checks above read the
+                      file without running it.
+                      {/PARAMS needs assignmentID/i.test(checkError) &&
+                        " Pick the assignment above, or open this file from your Dashboard."}
+                      {/No configured tests/i.test(checkError) &&
+                        " Your instructor has not set up acceptance tests for this assignment yet."}
                     </div>
                   )}
                 </div>
