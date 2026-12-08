@@ -80,7 +80,9 @@ def show(filename, note, config):
           + str(config["threshold"]))
     failed = [r for r in record["results"] if not r["passed"]]
     for result in failed[:6]:
-        print("     failed    " + result["name"] + "  ->  got " + result["got"])
+        # Printed output can run to several lines; keep each case on one.
+        got = result["got"].replace("\n", " / ")
+        print("     failed    " + result["name"] + "  ->  got " + got)
     if len(failed) > 6:
         print("     failed    and " + str(len(failed) - 6) + " more")
     print("-" * 72)

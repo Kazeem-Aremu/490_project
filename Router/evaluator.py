@@ -162,8 +162,10 @@ def run_stdio_tests(path, cases, time_limit, memory_limit_mb):
                 continue
 
             got = tidy(run.stdout)
+            # Keep the real text. What the student printed is what they need
+            # to see, not an escaped version of it.
             results.append({"name": name, "passed": got == wanted,
-                            "errored": False, "got": repr(got)[:120]})
+                            "errored": False, "got": got[:200]})
         return "", results
 
 

@@ -69,14 +69,25 @@ def match_previous(concept, previous):
     return 0
 
 
+def show(text):
+    # Put a printed block on its own lines so the student can read it.
+    text = str(text)
+    return "\n" + text + "\n" if "\n" in text else text
+
+
 def issue_for_test(test, result, previous):
-    expected = test.get("expect")
     if result["errored"]:
         symptom = "This case stopped with " + result["got"] + "."
     elif result["got"] == "function not defined":
-        symptom = ("The function this case calls is not defined in the file.")
+        symptom = "The function this case calls is not defined in the file."
+    elif "expect_stdout" in test:
+        # An input/output case: show what was fed in and what came back.
+        given = (test.get("stdin") or "").strip().replace("\n", ", ")
+        symptom = ("For input " + given + " the required output was:" +
+                   show(test["expect_stdout"]) + " and the code printed:" +
+                   show(result["got"]))
     else:
-        symptom = ("This case expected " + repr(expected) +
+        symptom = ("This case expected " + repr(test.get("expect")) +
                    " but the code returned " + result["got"] + ".")
     return {
         "concept": result["name"],
