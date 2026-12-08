@@ -11,9 +11,6 @@ from evaluator_check import load_config
 from router import route_decision
 from router_endpoint import NEXT_PATH, REASONS, _error
 
-DEFAULT_ASSIGNMENT = "SEL-01"
-
-
 def load_assignment(assignment_id):
     # One configuration file per assignment under assignment_configs/, so the
     # tests and the passing mark belong to the instructor instead of being
@@ -34,10 +31,15 @@ def handle_evaluate_submission(data):
     if not code or not submission_id:
         return _error("PARAMS needs submissionID and code", data)
 
-    assignment_id = params.get("assignmentID", DEFAULT_ASSIGNMENT)
+    # Never guess which assignment this is. Running one assignment's tests
+    # against another's submission fails every case for the wrong reason.
+    assignment_id = params.get("assignmentID")
+    if assignment_id in (None, ""):
+        return _error("PARAMS needs assignmentID", data)
+
     config = load_assignment(assignment_id)
     if config is None:
-        return _error("No configuration for assignment " + str(assignment_id),
+        return _error("No configured tests for assignment " + str(assignment_id),
                       data)
 
     # The code arrives as text, so write it to a file before running it. The

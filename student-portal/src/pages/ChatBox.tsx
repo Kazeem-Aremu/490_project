@@ -259,8 +259,11 @@ function ChatBox() {
 
     let results: Check[];
     try {
+      // The Dashboard hands over the assignment it uploaded against. Fall back
+      // to the picker only when there is no handoff.
+      const forAssignment = handoff?.assignmentId ?? assignmentId;
       const decision = await evaluateOnServer(request, info.code,
-                                              handoff?.submissionId ?? 0, assignmentId);
+                                              handoff?.submissionId ?? 0, forAssignment);
       results = checksFromEvaluation(decision);
       setEvaluation(decision);
       setOffline(false);
