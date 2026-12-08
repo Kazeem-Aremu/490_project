@@ -1,0 +1,184 @@
+{
+  "assignmentID": "REP-02",
+  "title": "Quiz Score Summary (selection and repetition)",
+  "source": "Instructor fixture CSDP490_Team1_Example2_Selection_and_Repetition.docx, private acceptance cases R01-R14",
+  "threshold": 14,
+  "minComments": 5,
+  "timeLimitSeconds": 5,
+  "memoryLimitMB": 256,
+  "runHints": [
+    "Read the error at the bottom of the output first. It names the line.",
+    "If the program hangs, check that your loop can actually reach its stopping condition.",
+    "Remove any input() prompt text. The grader supplies one integer per line and nothing else."
+  ],
+  "tests": [
+    {
+      "name": "R01: -1",
+      "stdin": "-1\n",
+      "expect_stdout": "Valid scores: 0\nPassed: 0\nFailed: 0\nNo valid scores",
+      "criterion": "REP-R5: never divide by zero, print No valid scores instead",
+      "defect": "ZERO",
+      "hints": [
+        "What does your program do when no valid score was ever entered?",
+        "With zero valid scores, the last line should be which? (a) Average: 0.00, (b) No valid scores, (c) nothing",
+        "Guard the division: only print the average when the valid count is above zero."
+      ]
+    },
+    {
+      "name": "R02: 0, -1",
+      "stdin": "0\n-1\n",
+      "expect_stdout": "Valid scores: 1\nPassed: 0\nFailed: 1\nAverage: 0.00",
+      "criterion": "REP-R4 and R5: labelled counts then the average to two decimals",
+      "defect": "AVG",
+      "hints": [
+        "Compare your output line by line with the required order and labels.",
+        "The average has to be shown how? (a) as many decimals as Python gives, (b) to two decimals, (c) rounded to a whole number",
+        "Print the counts first with their labels, then Average: with the value formatted to two decimals."
+      ]
+    },
+    {
+      "name": "R03: 100, -1",
+      "stdin": "100\n-1\n",
+      "expect_stdout": "Valid scores: 1\nPassed: 1\nFailed: 0\nAverage: 100.00",
+      "criterion": "REP-R4 and R5: labelled counts then the average to two decimals",
+      "defect": "AVG",
+      "hints": [
+        "Compare your output line by line with the required order and labels.",
+        "The average has to be shown how? (a) as many decimals as Python gives, (b) to two decimals, (c) rounded to a whole number",
+        "Print the counts first with their labels, then Average: with the value formatted to two decimals."
+      ]
+    },
+    {
+      "name": "R04: 60, -1",
+      "stdin": "60\n-1\n",
+      "expect_stdout": "Valid scores: 1\nPassed: 1\nFailed: 0\nAverage: 60.00",
+      "criterion": "REP-R3: 60 and above passes, below 60 fails",
+      "defect": "BOUND",
+      "hints": [
+        "Check the comparison you use to decide passing. Is 60 passing or failing in your code?",
+        "A score of exactly 60 should be counted as which? (a) passed, (b) failed, (c) invalid",
+        "The rule is at least 60 passes, so use >= 60 and not > 60."
+      ]
+    },
+    {
+      "name": "R05: 59, -1",
+      "stdin": "59\n-1\n",
+      "expect_stdout": "Valid scores: 1\nPassed: 0\nFailed: 1\nAverage: 59.00",
+      "criterion": "REP-R3: 60 and above passes, below 60 fails",
+      "defect": "BOUND",
+      "hints": [
+        "Check the comparison you use to decide passing. Is 60 passing or failing in your code?",
+        "A score of exactly 60 should be counted as which? (a) passed, (b) failed, (c) invalid",
+        "The rule is at least 60 passes, so use >= 60 and not > 60."
+      ]
+    },
+    {
+      "name": "R06: 80, 110, 40, -1",
+      "stdin": "80\n110\n40\n-1\n",
+      "expect_stdout": "Invalid score\nValid scores: 2\nPassed: 1\nFailed: 1\nAverage: 60.00",
+      "criterion": "REP-R2: reject an out-of-range score and keep going",
+      "defect": "INVAL",
+      "hints": [
+        "Trace what your loop does with a score of 110. Does it stop, skip, or count it?",
+        "An out-of-range score should do which? (a) end the program, (b) print Invalid score and carry on, (c) be added to the total",
+        "Print Invalid score, do not add it to the total or any count, and read the next line."
+      ]
+    },
+    {
+      "name": "R07: -5, -1",
+      "stdin": "-5\n-1\n",
+      "expect_stdout": "Invalid score\nValid scores: 0\nPassed: 0\nFailed: 0\nNo valid scores",
+      "criterion": "REP-R5: never divide by zero, print No valid scores instead",
+      "defect": "ZERO",
+      "hints": [
+        "What does your program do when no valid score was ever entered?",
+        "With zero valid scores, the last line should be which? (a) Average: 0.00, (b) No valid scores, (c) nothing",
+        "Guard the division: only print the average when the valid count is above zero."
+      ]
+    },
+    {
+      "name": "R08: 50, 51, -1",
+      "stdin": "50\n51\n-1\n",
+      "expect_stdout": "Valid scores: 2\nPassed: 0\nFailed: 2\nAverage: 50.50",
+      "criterion": "REP-R4 and R5: labelled counts then the average to two decimals",
+      "defect": "AVG",
+      "hints": [
+        "Compare your output line by line with the required order and labels.",
+        "The average has to be shown how? (a) as many decimals as Python gives, (b) to two decimals, (c) rounded to a whole number",
+        "Print the counts first with their labels, then Average: with the value formatted to two decimals."
+      ]
+    },
+    {
+      "name": "R09: 70, 80, 90, -1",
+      "stdin": "70\n80\n90\n-1\n",
+      "expect_stdout": "Valid scores: 3\nPassed: 3\nFailed: 0\nAverage: 80.00",
+      "criterion": "REP-R4 and R5: labelled counts then the average to two decimals",
+      "defect": "AVG",
+      "hints": [
+        "Compare your output line by line with the required order and labels.",
+        "The average has to be shown how? (a) as many decimals as Python gives, (b) to two decimals, (c) rounded to a whole number",
+        "Print the counts first with their labels, then Average: with the value formatted to two decimals."
+      ]
+    },
+    {
+      "name": "R10: 59, 60, 100, -1",
+      "stdin": "59\n60\n100\n-1\n",
+      "expect_stdout": "Valid scores: 3\nPassed: 2\nFailed: 1\nAverage: 73.00",
+      "criterion": "REP-R4 and R5: labelled counts then the average to two decimals",
+      "defect": "AVG",
+      "hints": [
+        "Compare your output line by line with the required order and labels.",
+        "The average has to be shown how? (a) as many decimals as Python gives, (b) to two decimals, (c) rounded to a whole number",
+        "Print the counts first with their labels, then Average: with the value formatted to two decimals."
+      ]
+    },
+    {
+      "name": "R11: 101, -2, 60, 0, 100, -1",
+      "stdin": "101\n-2\n60\n0\n100\n-1\n",
+      "expect_stdout": "Invalid score\nInvalid score\nValid scores: 3\nPassed: 2\nFailed: 1\nAverage: 53.33",
+      "criterion": "REP-R2: reject an out-of-range score and keep going",
+      "defect": "INVAL",
+      "hints": [
+        "Trace what your loop does with a score of 110. Does it stop, skip, or count it?",
+        "An out-of-range score should do which? (a) end the program, (b) print Invalid score and carry on, (c) be added to the total",
+        "Print Invalid score, do not add it to the total or any count, and read the next line."
+      ]
+    },
+    {
+      "name": "R12: 70, -1, 100",
+      "stdin": "70\n-1\n100\n",
+      "expect_stdout": "Valid scores: 1\nPassed: 1\nFailed: 0\nAverage: 70.00",
+      "criterion": "REP-R1: stop at the first -1 and ignore later input",
+      "defect": "SENT",
+      "hints": [
+        "What should happen to input that comes after the first -1?",
+        "After the first -1 your program should do which? (a) keep reading, (b) stop reading and print the summary, (c) print Invalid score",
+        "Break out of the loop on the first -1 and ignore everything after it."
+      ]
+    },
+    {
+      "name": "R13: 0, 100, -1",
+      "stdin": "0\n100\n-1\n",
+      "expect_stdout": "Valid scores: 2\nPassed: 1\nFailed: 1\nAverage: 50.00",
+      "criterion": "REP-R4 and R5: labelled counts then the average to two decimals",
+      "defect": "AVG",
+      "hints": [
+        "Compare your output line by line with the required order and labels.",
+        "The average has to be shown how? (a) as many decimals as Python gives, (b) to two decimals, (c) rounded to a whole number",
+        "Print the counts first with their labels, then Average: with the value formatted to two decimals."
+      ]
+    },
+    {
+      "name": "R14: 1000, 80, -1",
+      "stdin": "1000\n80\n-1\n",
+      "expect_stdout": "Invalid score\nValid scores: 1\nPassed: 1\nFailed: 0\nAverage: 80.00",
+      "criterion": "REP-R2: reject an out-of-range score and keep going",
+      "defect": "INVAL",
+      "hints": [
+        "Trace what your loop does with a score of 110. Does it stop, skip, or count it?",
+        "An out-of-range score should do which? (a) end the program, (b) print Invalid score and carry on, (c) be added to the total",
+        "Print Invalid score, do not add it to the total or any count, and read the next line."
+      ]
+    }
+  ]
+}

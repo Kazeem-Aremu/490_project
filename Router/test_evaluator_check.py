@@ -68,7 +68,22 @@ def main():
     assert state["path"] == PathB.PATH_A, "a fixed submission must reach Path A"
     assert state["status"] == PathB.RESOLVED
 
-    print("\nAll checks passed. Evaluator to router to Path B ladder to Path A.\n")
+    print("\nThe second fixture REP-02, 14 private acceptance cases:")
+    rep = {"id": "REP-02", "Description": "Quiz Score Summary"}
+    good = os.path.join(HERE, "demo_submissions", "quiz_summary.py")
+    buggy = os.path.join(HERE, "demo_submissions", "quiz_summary_buggy.py")
+
+    global ASSIGNMENT
+    ASSIGNMENT = rep
+    state = step(None, good, 9101, "passes every case")
+    assert state["path"] == PathB.PATH_A, "the correct specimen must enter Path A"
+    state = step(None, buggy, 9102, "passes on over 60")
+    assert state["path"] == PathB.PATH_B
+    state = step(state, good, 9103, "corrected upload")
+    assert state["path"] == PathB.PATH_A
+
+    print("\nAll checks passed. Evaluator to router to Path B ladder to Path A,")
+    print("on both of the instructor's fixtures.\n")
     return 0
 
 

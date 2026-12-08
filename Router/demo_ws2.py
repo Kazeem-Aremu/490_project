@@ -31,12 +31,21 @@ GOES_TO = {
     "none": "returned to the student, does not count as an attempt",
 }
 
-ORDER = [
-    ("workshop_placement.py", "the instructor's correct specimen"),
-    ("workshop_placement_buggy.py", "uses or where the rule says and"),
-    ("workshop_placement_syntax.py", "missing a colon"),
-    ("workshop_placement_loop.py", "a loop that never ends"),
-]
+# The instructor's two fixtures, and the submissions to run against each.
+FIXTURES = {
+    "SEL-01": [
+        ("workshop_placement.py", "the instructor's correct specimen"),
+        ("workshop_placement_buggy.py", "uses or where the rule says and"),
+        ("workshop_placement_syntax.py", "missing a colon"),
+        ("workshop_placement_loop.py", "a loop that never ends"),
+    ],
+    "REP-02": [
+        ("quiz_summary.py", "the instructor's correct specimen"),
+        ("quiz_summary_buggy.py", "passes on over 60 and divides without checking"),
+    ],
+}
+REPEATED = {"SEL-01": "workshop_placement_buggy.py",
+            "REP-02": "quiz_summary_buggy.py"}
 
 
 def decide(filename, config):
@@ -86,7 +95,11 @@ def show(filename, note, config):
 
 
 def main():
-    with open(os.path.join(CONFIGS, "SEL-01.json")) as fh:
+    wanted = sys.argv[1] if len(sys.argv) > 1 else "SEL-01"
+    if wanted not in FIXTURES:
+        print("\nUsage: python3 demo_ws2.py [" + " | ".join(FIXTURES) + "]\n")
+        return
+    with open(os.path.join(CONFIGS, wanted + ".json")) as fh:
         config = json.load(fh)
 
     print()
@@ -98,7 +111,7 @@ def main():
     print()
 
     decisions = []
-    for filename, note in ORDER:
+    for filename, note in FIXTURES[wanted]:
         decisions.append((filename,) + show(filename, note, config))
 
     print(LINE)
@@ -111,8 +124,7 @@ def main():
     print(LINE)
     print("  THE SAME SUBMISSION, RUN THREE TIMES")
     print("-" * 72)
-    repeated = [decide("workshop_placement_buggy.py", config)[1:3]
-                for _ in range(3)]
+    repeated = [decide(REPEATED[wanted], config)[1:3] for _ in range(3)]
     for number, (route, reason) in enumerate(repeated, start=1):
         print("  run " + str(number) + "        " + route + "  " + str(reason))
     print("  identical    " + str(len(set(repeated)) == 1))
