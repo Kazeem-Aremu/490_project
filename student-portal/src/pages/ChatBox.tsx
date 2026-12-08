@@ -32,6 +32,62 @@ type ChatMessage = { id: string | number; from: "bot" | "me"; text?: string; fil
 type Tutor = { convoId: number; fileName: string; path: PathInfo };
 
 /* ---------- The checks run on the submitted code ---------- */
+type Request = ReturnType<typeof useWebSocket>["request"];
+
+// What the server's evaluateSubmission sends back (WS2: evaluator and router).
+type TestResult = { name: string; passed: boolean; errored: boolean; got: string };
+type Evaluation = {
+  route: "PASS" | "FAIL" | "MANUAL_REVIEW" | "REJECTED";
+  reasonCode: string | null;
+  reason: string;
+  nextPath: "A" | "B" | "instructor" | "none";
+  compileStatus: string;
+  errorStatus: string;
+  testsPassed: number;
+  testsTotal: number;
+  threshold: number;
+  testResults: TestResult[];
+};
+
+// The server runs the code against the instructor's tests and the router
+// decides. Nothing is decided on this page; it only shows what comes back.
+function evaluateOnServer(request: Request, code: string, submissionId: number | string,
+                          assignmentId: number | string) {
+  const PARAMS: Record<string, unknown> = { submissionID: String(submissionId || 0), code };
+  if (assignmentId !== "") PARAMS.assignmentID = String(assignmentId);
+  return request<Evaluation>({ MESSAGE: { METHOD: "POST", INFO: "evaluateSubmission", PARAMS } });
+}
+
+// Turns the server's reply into the rows this page already knows how to show.
+function checksFromEvaluation(ev: Evaluation): Check[] {
+  const rows: Check[] = [{
+    label: "File compiles",
+    pass: ev.compileStatus === "SUCCESS",
+    detail: ev.compileStatus === "SUCCESS" ? "No syntax errors" : "The file has a syntax error",
+  }];
+
+  if (ev.errorStatus) {
+    rows.push({ label: "Code runs to completion", pass: false, detail: ev.reason });
+  } else {
+    for (const test of ev.testResults) {
+      rows.push({
+        label: test.name,
+        pass: test.passed,
+        detail: test.passed ? "Correct" : "Got " + test.got.split("\n").join(" / "),
+      });
+    }
+  }
+
+  rows.push({
+    label: "Passes at least " + ev.threshold + " of " + ev.testsTotal + " cases",
+    pass: ev.testsPassed >= ev.threshold,
+    detail: ev.testsPassed + " of " + ev.testsTotal + " passed",
+  });
+  return rows;
+}
+
+// Used only when the server cannot be reached, so the page still shows the
+// student something. These read the file, they do not run it.
 function buildChecks(code: string): Check[] {
   const lines = code.split("\n");
   const longLines = lines.filter((l) => l.length > 100).length;
@@ -120,6 +176,8 @@ function ChatBox() {
   const [assignmentId, setAssignmentId] = useState<number | "">("");
   const [tutor, setTutor] = useState<Tutor | null>(null);
   const [tutorBusy, setTutorBusy] = useState(false);
+  const [evaluation, setEvaluation] = useState<Evaluation | null>(null); // the server's decision
+  const [offline, setOffline] = useState(false); // true when the server could not be reached
 
   const analysisDone = checks.length > 0 && checks.every((c) => c.state === "done");
   const passedCount = checks.filter((c) => c.state === "done" && c.pass).length;
@@ -193,10 +251,25 @@ function ChatBox() {
     return () => { alive = false; };
   }, [serverUser, request]);
 
-  function runChecks(info: FileInfo) {
+  async function runChecks(info: FileInfo) {
     timers.current.forEach(clearTimeout);
     timers.current = [];
-    const results = buildChecks(info.code);
+    setChecks([]);
+    setEvaluation(null);
+
+    let results: Check[];
+    try {
+      const decision = await evaluateOnServer(request, info.code,
+                                              handoff?.submissionId ?? 0, assignmentId);
+      results = checksFromEvaluation(decision);
+      setEvaluation(decision);
+      setOffline(false);
+    } catch (e) {
+      console.error("Server:", (e as Error).message);
+      results = buildChecks(info.code);
+      setOffline(true);
+    }
+
     setChecks(results.map((r) => ({ ...r, state: "pending" })));
 
     results.forEach((_, i) => {
@@ -375,6 +448,22 @@ function ChatBox() {
                   <div className="bar">
                     <div className="fill" style={{ width: `${checks.length ? (doneCount / checks.length) * 100 : 0}%` }} />
                   </div>
+
+                  {analysisDone && evaluation && (
+                    <div className="meta" style={{ marginTop: 12 }}>
+                      <strong>{evaluation.route}</strong>{" "}{evaluation.reason}.{" "}
+                      {evaluation.nextPath === "A" && "Next: explain how your solution works."}
+                      {evaluation.nextPath === "B" && "Next: guided correction to help you fix it."}
+                      {evaluation.nextPath === "instructor" && "Held for your instructor to look at."}
+                      {evaluation.nextPath === "none" && "This upload does not count as an attempt."}
+                    </div>
+                  )}
+                  {analysisDone && offline && (
+                    <div className="meta" style={{ marginTop: 12 }}>
+                      Could not reach the server, so these checks read the file without
+                      running it. No decision was made.
+                    </div>
+                  )}
                 </div>
 
                 <div className="code-card">
