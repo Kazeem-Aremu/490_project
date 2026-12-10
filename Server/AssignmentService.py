@@ -11,6 +11,14 @@ At upload the text is pulled out of each file (pypdf / python-docx) and stored n
 "<path>.txt". The AI tutor reads those texts (assignment_texts) so it can review a student's
 work against the real assignment and rubric. Students and the owning teacher can open the
 original files through short-lived signed links (file_link).
+
+INSTRUCTOR INSTRUCTIONS (the third, optional file: e.g. the instructor reference, defect key and
+hint ladder from the Docs/Test packets) are PRIVATE:
+  * only the class's teacher can open them (file_link refuses students with 403);
+  * the ASSIGNMENT table has no column for them, so they live at a fixed Storage path,
+    "<COURSEID>/private/<ASSIGNMENTID>/<time>-instructions-<file>" (+ ".txt"), found from the
+    assignment's id. Nothing about them is in the rows students can read;
+  * the AI only gets their text in the private Path B check (PathB.py), never in the student's chat.
 """
 import base64
 import binascii
@@ -31,7 +39,9 @@ MAX_FILE_BYTES = 10 * 1024 * 1024       # per file, after base64 decoding
 MAX_DESCRIPTION = 4000
 MAX_TEXT_CHARS = 15_000                 # per file, what the AI tutor is given
 SIGNED_LINK_SECONDS = 300
-KINDS = {"assignment": ASSIGNMENT_RESOURCE_LINK, "rubric": ASSIGNMENT_RUBRIK}
+KINDS = {"assignment": ASSIGNMENT_RESOURCE_LINK, "rubric": ASSIGNMENT_RUBRIK}  # students may open these
+PRIVATE_KIND = "instructions"                                                      # teacher only
+ALL_KINDS = (*KINDS, PRIVATE_KIND)
 CONTENT_TYPES = {
     ".pdf": "application/pdf",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -82,6 +92,7 @@ class AssignmentService:
         self._bucket_ready = False
         self._bucket_lock = threading.Lock()
         self._text_cache = {}  # storage path -> extracted text (or None)
+        self._private_cache = {}  # assignment id -> instructions storage path (or None)
 
     def _storage(self):
         with self._bucket_lock:
@@ -116,7 +127,7 @@ class AssignmentService:
         # Check every file before storing any of them
         uploads = []
         for kind, f in (files or {}).items():
-            if kind not in KINDS or f is None:
+            if kind not in ALL_KINDS or f is None:
                 continue
             if not isinstance(f, dict):
                 return err("400", f"FILES.{kind} must be an object with NAME and DATA")
@@ -134,18 +145,26 @@ class AssignmentService:
                 return err("400", f"{name} is larger than {MAX_FILE_BYTES // (1024 * 1024)} MB")
             uploads.append((kind, name, ext, data))
 
-        links, stored = {}, []
+        links, stored, notext, row = {}, [], [], None
         try:
             bucket = self._storage() if uploads else None
-            for kind, name, ext, data in uploads:
-                path = f"{course_id}/{int(time.time() * 1000)}-{kind}-{safe_name(name)}"
+
+            def put(path, kind, ext, data):
                 bucket.upload(path, data, {"content-type": CONTENT_TYPES[ext]})
                 stored.append(path)
                 text = extract_text(data, ext)
                 if text is not None:
                     bucket.upload(path + ".txt", text.encode("utf-8"), {"content-type": "text/plain; charset=utf-8"})
                     stored.append(path + ".txt")
+                else:
+                    notext.append(kind)
                 self._text_cache[path] = text
+
+            for kind, name, ext, data in uploads:
+                if kind == PRIVATE_KIND:
+                    continue  # stored under the assignment's id, once the row exists
+                path = f"{course_id}/{int(time.time() * 1000)}-{kind}-{safe_name(name)}"
+                put(path, kind, ext, data)
                 links[KINDS[kind]] = self.link_prefix + path
 
             row = self.db.one(self.db.supabase.table(ASSIGNMENT).insert([{
@@ -158,8 +177,21 @@ class AssignmentService:
             }]).execute().data)
             if row is None:
                 raise RuntimeError("no row returned")
+
+            for kind, name, ext, data in uploads:
+                if kind == PRIVATE_KIND:
+                    path = (f"{self._private_dir(course_id, row[ASSIGNMENT_ID])}/"
+                            f"{int(time.time() * 1000)}-instructions-{safe_name(name)}")
+                    put(path, kind, ext, data)
+                    self._private_cache[row[ASSIGNMENT_ID]] = path
         except Exception as e:
             traceback.print_exc()
+            if row is not None:  # the private file failed after the row was saved: undo the row too
+                try:
+                    self.db.supabase.table(ASSIGNMENT).delete().eq(ASSIGNMENT_ID, row[ASSIGNMENT_ID]).execute()
+                    self._private_cache.pop(row[ASSIGNMENT_ID], None)
+                except Exception:
+                    traceback.print_exc()
             if stored:  # don't leave orphaned files behind
                 try:
                     self._storage().remove(stored)
@@ -173,14 +205,15 @@ class AssignmentService:
             "DESCRIPTION": description,
             "HASFILE": ASSIGNMENT_RESOURCE_LINK in links,
             "HASRUBRIC": ASSIGNMENT_RUBRIK in links,
-            # files whose text couldn't be read (e.g. scanned PDFs): the tutor won't see them
-            "NOTEXT": [kind for kind, _, _, _ in uploads if self._text_cache.get(self._path_of(links[KINDS[kind]])) is None],
+            "HASINSTRUCTIONS": any(kind == PRIVATE_KIND for kind, _, _, _ in uploads),
+            # files whose text couldn't be read (e.g. scanned PDFs): the AI won't see them
+            "NOTEXT": notext,
         })
 
     # ------------------------------------------------------------- view a file
     def file_link(self, user_id, assignment_id, kind):
-        if kind not in KINDS:
-            return err("400", "KIND must be 'assignment' or 'rubric'")
+        if kind not in ALL_KINDS:
+            return err("400", "KIND must be 'assignment', 'rubric' or 'instructions'")
         db = self.db
         assignment = db.one(db.getAssignment(assignment_id))
         if assignment is None:
@@ -191,7 +224,9 @@ class AssignmentService:
         enrolled = any(e[ENROLL_COURSE_ID] == course_id for e in db.getEnrollmentByUser(user_id))
         if not (is_teacher or enrolled):
             return err("403", "You are not in this class")
-        path = self._path_of(assignment.get(KINDS[kind]))
+        if kind == PRIVATE_KIND and not is_teacher:
+            return err("403", "Only the teacher can open the instructor instructions")
+        path = self._instructions_path(assignment) if kind == PRIVATE_KIND else self._path_of(assignment.get(KINDS[kind]))
         if path is None:
             return err("404", f"This assignment has no {kind} file")
         try:
@@ -205,6 +240,39 @@ class AssignmentService:
         if url.startswith("/"):  # some client versions return a path relative to Storage
             url = f"{self.supabase_url}/storage/v1{url}"
         return ok({"URL": url, "NAME": path.rsplit("/", 1)[-1].split("-", 2)[-1]})
+
+    # ------------------------------------------------- instructor instructions
+    @staticmethod
+    def _private_dir(course_id, assignment_id):
+        return f"{course_id}/private/{assignment_id}"
+
+    def _instructions_path(self, assignment):
+        """Storage path of the assignment's newest instructor-instructions file, or None."""
+        aid = assignment[ASSIGNMENT_ID]
+        if aid not in self._private_cache:
+            folder = self._private_dir(assignment[ASSIGNMENT_COURSE_ID], aid)
+            try:
+                names = [f["name"] for f in self._storage().list(folder, {"limit": 100})
+                         if f.get("name") and not f["name"].endswith(".txt")]
+            except Exception as e:
+                print(f"Could not list {folder}: {e}")
+                return None  # not cached: try again next time
+            self._private_cache[aid] = f"{folder}/{max(names)}" if names else None  # names start with the time
+        return self._private_cache[aid]
+
+    def with_instructions(self, course_id):
+        """Ids of the course's assignments that have instructor instructions (teacher dashboard)."""
+        try:
+            entries = self._storage().list(f"{course_id}/private", {"limit": 1000})
+        except Exception as e:
+            print(f"Could not list {course_id}/private: {e}")
+            return set()
+        return {int(f["name"]) for f in entries if str(f.get("name", "")).isdigit()}
+
+    def instructions_text(self, assignment):
+        """Text of the instructor instructions, for the PRIVATE Path B check only; None if there are none."""
+        path = self._instructions_path(assignment)
+        return self._text(self.link_prefix + path) if path else None
 
     # -------------------------------------------------------- text for the AI
     def _text(self, link):

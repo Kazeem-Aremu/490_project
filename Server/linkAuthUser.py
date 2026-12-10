@@ -10,7 +10,7 @@ Use this when you want a login to act as a row that already exists, e.g. the see
 """
 import sys
 
-from DataBaseHandler import DataBaseHandler
+from DataBaseHandler import DataBaseHandler, USER, USER_AUTH_ID, USER_ID
 from AuthService import USER_ROW_KEY
 
 
@@ -37,7 +37,8 @@ def main():
         return 1
     meta = auth_user.app_metadata or {}
     if len(sys.argv) == 2:
-        print(f"{auth_user.email} -> USER {meta.get(USER_ROW_KEY)}")
+        rows = db.getUserByAuth(auth_user.id)
+        print(f"{auth_user.email} -> USER {rows[0][USER_ID] if rows else meta.get(USER_ROW_KEY)}")
         return 0
 
     row_id = int(sys.argv[2])
@@ -45,6 +46,12 @@ def main():
     if row is None:
         print(f"USER {row_id} does not exist")
         return 1
+    if row.get(USER_AUTH_ID) and row[USER_AUTH_ID] != auth_user.id:
+        print(f"USER {row_id} already belongs to another login")
+        return 1
+    # AUTH_ID is unique: free this login's current row first, then claim the new one
+    db.supabase.table(USER).update({USER_AUTH_ID: None}).eq(USER_AUTH_ID, auth_user.id).execute()
+    db.supabase.table(USER).update({USER_AUTH_ID: auth_user.id}).eq(USER_ID, row_id).execute()
     db.supabase.auth.admin.update_user_by_id(auth_user.id, {"app_metadata": {**meta, USER_ROW_KEY: row_id}})
     print(f"{auth_user.email} -> USER {row_id} ({row.get('NAME')}, {row.get('ROLE')}). Sign in again on the portal.")
     return 0

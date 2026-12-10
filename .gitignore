@@ -216,3 +216,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# e2eTest.py records its test data here (includes the test password)
+Server/e2e_ids.json

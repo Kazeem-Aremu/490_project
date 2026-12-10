@@ -1,5 +1,5 @@
 import os
-from flask import jsonify
+import threading
 from dotenv import load_dotenv
 from supabase import create_client, Client
 ##Not sure what to do withthese
@@ -11,6 +11,7 @@ COURSE = "COURSE"
 ENROLLMENT = "Enrollment"
 SUBMISSION = "Submission"
 USER = "USER"
+SESSIONS = "Review_Sessions"
 
 #AI_CONVO Table names
 AI_CONVO_ID = "id"
@@ -48,6 +49,22 @@ USER_ID = "id"
 USER_CREATED = "CREATED_AT"
 USER_NAME = "NAME"
 USER_ROLE = "ROLE"
+USER_AUTH_ID = "AUTH_ID"   # the Supabase login (auth.users.id); unique, deleting the login deletes the row
+#REVIEW_SESSIONS (WS4 session state, one row per submission)
+SESSION_ID = "id"
+SESSION_SUB_ID = "submission_id"
+SESSION_USER_ID = "user_id"
+SESSION_ASSIGN_ID = "assignment_id"
+SESSION_ATTEMPT = "attempt_number"
+SESSION_ROUTE = "route"
+SESSION_REASON = "reason_code"
+SESSION_PATH = "path"
+SESSION_STATUS = "status"
+SESSION_CURRENT_Q = "current_question"
+SESSION_RETRY = "retry_number"
+SESSION_QUESTIONS = "questions"
+SESSION_SCORES = "scores"
+SESSION_EVAL_VERSION = "evaluator_version"
 
 class DataBaseHandler:
     def __init__(self):
@@ -56,7 +73,18 @@ class DataBaseHandler:
         ##setting keys
         self.url: str = os.environ.get("SUPABASE_URL")
         self.key: str = os.environ.get("SUPABASE_SECRET_KEY")
-        self.supabase: Client = create_client(self.url, self.key)
+        self._local = threading.local()
+
+    @property
+    def supabase(self) -> Client:
+        ## One Supabase client PER THREAD. The server answers browser requests on worker threads
+        ## (WebSocketServer: asyncio.to_thread), and one shared client (HTTP/2 over a single
+        ## connection) is not thread safe: with two browsers open at once, requests failed with
+        ## "[WinError 10035] A non-blocking socket operation could not be completed immediately".
+        client = getattr(self._local, "client", None)
+        if client is None:
+            client = self._local.client = create_client(self.url, self.key)
+        return client
 
 ## Helper functions 
     def _select(self, table, column, value):
@@ -84,6 +112,9 @@ class DataBaseHandler:
         # except Exception as e:
         #     return {"error": f"Get User DBH error :{e}"}
     
+    def getUserByAuth(self, authId):
+        return self._select(USER, USER_AUTH_ID, str(authId))
+
     def getEnrollmentByUser(self, studentID):
         ##Search the enrollment table for the users classes
         return self._select(ENROLLMENT, ENROLL_STUDENT_ID, studentID)
@@ -142,7 +173,31 @@ class DataBaseHandler:
         #     return {"Error": f"getAssignment DBH Error: {e}"}
     def getSubmission(self, SubmissionID):
         return self._select(SUBMISSION, SUB_ID, SubmissionID)
-    
+
+    ## Path B: a student's versions of one assignment, newest first (re-tests carry the hint ladder forward)
+    def getSubmissionsFor(self, assignmentId, studentId):
+        response = (self.supabase.table(SUBMISSION).select("*").eq(SUB_ASSIGN_ID, assignmentId)
+                    .eq(SUB_STUDENT_ID, studentId).order(SUB_ID, desc=True).execute())
+        return response.data
+
+    ## Teacher progress: every submission for a set of assignments
+    def getSubmissionsByAssignments(self, assignmentIds):
+        if not assignmentIds:
+            return []
+        return self.supabase.table(SUBMISSION).select("*").in_(SUB_ASSIGN_ID, list(assignmentIds)).execute().data
+
+    def getAiConversationsByIds(self, ids, chunk=100):
+        ids, rows = list(ids), []
+        for i in range(0, len(ids), chunk):
+            rows += (self.supabase.table(AI_CONVOS).select(f"{AI_CONVO_ID},{AI_CONVO_RESPONSES}")
+                     .in_(AI_CONVO_ID, ids[i:i + chunk]).execute().data)
+        return rows
+
+    def getUsersByIds(self, ids):
+        if not ids:
+            return []
+        return self.supabase.table(USER).select(f"{USER_ID},{USER_NAME}").in_(USER_ID, list(ids)).execute().data
+
     #get AI_Conversation
     def getAiConversation(self,aiConvoID):
         return self._select(AI_CONVOS, AI_CONVO_ID, aiConvoID)
@@ -203,4 +258,24 @@ class DataBaseHandler:
             AI_CONVO_RESPONSES:history,
             AI_CONVO_TOKENS_USED: tokensUsed
         }).eq(AI_CONVO_ID, convoId).execute()
+        return response.data
+
+##Review sessions (WS4)
+    def getSession(self, submissionId):
+        return self._select(SESSIONS, SESSION_SUB_ID, submissionId)
+
+    def countAttempts(self, userId, assignmentId):
+        """How many sessions this student already has for this assignment."""
+        response = (self.supabase.table(SESSIONS).select(SESSION_ID)
+                    .eq(SESSION_USER_ID, userId).eq(SESSION_ASSIGN_ID, assignmentId).execute())
+        return len(response.data)
+
+    def saveSession(self, row):
+        """Create the session for row["submission_id"], or update it if it exists.
+        Columns not in `row` keep their current values."""
+        response = self.supabase.table(SESSIONS).upsert([row], on_conflict=SESSION_SUB_ID).execute()
+        return response.data
+
+    def updateSession(self, submissionId, changes):
+        response = self.supabase.table(SESSIONS).update(changes).eq(SESSION_SUB_ID, submissionId).execute()
         return response.data

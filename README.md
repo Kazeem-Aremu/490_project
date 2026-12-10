@@ -54,6 +54,8 @@ Browser (student-portal, Vite)                     Python (Server/)
    Supabase's built-in email allows only a few sign-ups per hour ("email rate limit exceeded"). Without your own SMTP server, create accounts with `py Server/createTestUser.py <email> <student|teacher> <first> <last>` (no email sent).
    For a mock class with one mock assignment, sign up as a Teacher, sign in once, then run `py Server/mockClass.py <teacher email>` (`--clean` removes it). The teacher then adds students on the dashboard with **Add students**. To use the AI tutor you must be enrolled in a course that has assignments. To try it with the seeded test data, run `py Server/linkAuthUser.py <your email> 20` (TEST Student A) and sign in again.
 
+To check that the whole system works, keep the server running and, in a second terminal in `Server/`, run `py e2eTest.py` (every check should say PASS); `py e2eTest.py --clean` removes its test data. Common errors and fixes are in [Docs/System_Handoff.md §2.4](Docs/System_Handoff.md#24-troubleshooting).
+
 | Page | What it is |
 |---|---|
 | `/login`, `/signup`, `/forgot-password`, `/reset-password` | Sign in pages (Supabase Auth) in a shared layout (`pages/auth/`). Sign up has the Student/Teacher choice. Signing in goes to the dashboard; any other address goes to `/login`. |

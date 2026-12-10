@@ -2,21 +2,29 @@ import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { useWebSocket } from "../contexts/ClientContextProvider";
-import { type Assignment, type FileKind, fileToBase64, toAssignment } from "../api/assignments";
+import { type Assignment, type FileKind, type PathInfo, fileToBase64, toAssignment } from "../api/assignments";
 import FileLinks from "../components/FileLinks";
 
 // Teacher dashboard, laid out like the instructor dashboard redesign (instructor-dashboard-redesign
 // branch: UMES topbar, pill tabs, stat cards, tables) but filled with real data from the server.
 // Tabs: Overview (stats + roster), Classes and Students, Assignment Setup.
 // "Add students" lets the teacher pick students (accounts that signed up as Student) to enroll.
-// "New assignment" uploads an assignment sheet and rubric (PDF or DOCX) that students can open
-// and that the AI tutor reads.
+// "New assignment" uploads a problem statement and rubric (PDF or DOCX) that students can open and
+// the AI tutor reads, plus optional instructor instructions that only the teacher can open (the AI
+// uses them only in the private Path B check, never in the student's chat).
+// "Student Progress" shows where each student is: Path A (understanding review) or Path B (guided
+// correction: hint level, current issue) and who has been escalated to the teacher.
 type Row = Record<string, unknown>;
 type Student = { id: number; NAME: string };
-type Course = { id: number; name: string; assignments: Assignment[]; roster: number[] };
+// One student's latest checked version of one assignment (server: AIService.course_progress)
+type Progress = PathInfo & { STUDENTID: number; NAME: string; UPLOADS: number; ISSUES?: number; CONCEPT?: string;
+  SYMPTOM?: string; DEFECT?: string; CHECKEDAT?: string; BLOCKEDHINTS?: number };
+type Course = { id: number; name: string; assignments: Assignment[]; roster: number[]; progress: Record<number, Progress[]> };
+type ProgressReply = { ASSIGNMENTS: { ASSIGNMENTID: number; HASINSTRUCTIONS: boolean; STUDENTS: Progress[] }[] };
 
-type Tab = "overview" | "classes" | "setup";
-const TABS: [Tab, string][] = [["overview", "Overview"], ["classes", "Classes and Students"], ["setup", "Assignment Setup"]];
+type Tab = "overview" | "classes" | "setup" | "progress";
+const TABS: [Tab, string][] = [["overview", "Overview"], ["classes", "Classes and Students"], ["setup", "Assignment Setup"], ["progress", "Student Progress"]];
+const KINDS: FileKind[] = ["assignment", "rubric", "instructions"];
 
 const Head = ({ title, sub }: { title: ReactNode; sub?: ReactNode }) => (
   <div className="head"><div><h1>{title}</h1>{sub != null && <p className="muted">{sub}</p>}</div></div>
@@ -49,20 +57,20 @@ function NewAssignment({ course, onCreated }: { course: Course; onCreated: (a: A
     setMsg(null);
     try {
       const FILES: Record<string, { NAME: string; DATA: string }> = {};
-      for (const kind of ["assignment", "rubric"] as FileKind[]) {
+      for (const kind of KINDS) {
         const f = files[kind];
         if (f) FILES[kind] = { NAME: f.name, DATA: await fileToBase64(f) };
       }
-      const res = await request<{ ASSIGNMENTID: number; DESCRIPTION: string; HASFILE: boolean; HASRUBRIC: boolean; NOTEXT: string[] }>(
+      const res = await request<{ ASSIGNMENTID: number; DESCRIPTION: string; HASFILE: boolean; HASRUBRIC: boolean; HASINSTRUCTIONS: boolean; NOTEXT: string[] }>(
         { MESSAGE: { METHOD: "POST", INFO: "createAssignment", PARAMS: { COURSEID: course.id, DESCRIPTION: description.trim(), FILES } } },
         180_000);
-      onCreated({ id: res.ASSIGNMENTID, courseName: course.name, description: res.DESCRIPTION, hasFile: res.HASFILE, hasRubric: res.HASRUBRIC });
+      onCreated({ id: res.ASSIGNMENTID, courseName: course.name, description: res.DESCRIPTION, hasFile: res.HASFILE, hasRubric: res.HASRUBRIC, hasInstructions: res.HASINSTRUCTIONS });
       setDescription("");
       setFiles({});
       setFormKey((k) => k + 1);
       setOpen(false);
       setMsg({ ok: true, text: "Assignment created. Students in this class can see it now." + (res.NOTEXT.length
-        ? ` The text of the ${res.NOTEXT.join(" and ")} file couldn't be read (a scanned PDF?), so the AI tutor won't see it.` : "") });
+        ? ` The text of the ${res.NOTEXT.join(" and ")} file couldn't be read (a scanned PDF?), so the AI won't see it.` : "") });
     } catch (err) {
       setMsg({ ok: false, text: `The assignment couldn't be created: ${(err as Error).message}` });
     } finally {
@@ -81,11 +89,17 @@ function NewAssignment({ course, onCreated }: { course: Course; onCreated: (a: A
       <label htmlFor={`desc-${course.id}`}>Title and short description</label>
       <textarea id={`desc-${course.id}`} rows={3} maxLength={4000} required value={description}
         onChange={(e) => setDescription(e.target.value)} placeholder="e.g. Homework 2: Loops. Write sum_even(nums)…" />
-      <label htmlFor={`asg-${course.id}`}>Assignment file (PDF or DOCX, optional)</label>
+      <label htmlFor={`asg-${course.id}`}>Assignment Document (PDF or DOCX, optional)</label>
       <input id={`asg-${course.id}`} type="file" accept={DOC_TYPES} onChange={(e) => pick("assignment", e.target.files?.[0])} />
       <label htmlFor={`rub-${course.id}`}>Rubric (PDF or DOCX, optional)</label>
       <input id={`rub-${course.id}`} type="file" accept={DOC_TYPES} onChange={(e) => pick("rubric", e.target.files?.[0])} />
-      <p className="muted" style={{ fontSize: ".8rem", margin: "6px 0 0" }}>Students can open both files. The AI tutor reads them to guide students, but never gives a grade.</p>
+      <label htmlFor={`ins-${course.id}`}>Instructor instructions (PDF or DOCX, optional, private)</label>
+      <input id={`ins-${course.id}`} type="file" accept={DOC_TYPES} onChange={(e) => pick("instructions", e.target.files?.[0])} />
+      <p className="muted" style={{ fontSize: ".8rem", margin: "6px 0 0" }}>
+        Students can open the assignment document and the rubric, and the AI tutor reads both. The instructor
+        instructions (for example your reference solution, defect key and hint ladder) are private: only you
+        can open them, and the AI uses them only to check submissions, never in the student's chat. The AI
+        never gives a grade.</p>
       {msg && <div className={"note " + (msg.ok ? "ok" : "bad")} role="status">{msg.text}</div>}
       <div className="row" style={{ marginTop: 10 }}>
         <button className="btn" type="submit" disabled={!description.trim() || saving}>{saving ? "Uploading…" : "Create assignment"}</button>
@@ -117,6 +131,27 @@ export default function TeacherDashboard() {
   const rosterOf = useCallback(async (courseId: number) =>
     (await get("Enrollement", "Course", { CourseID: courseId })).map((e) => Number(e.Student_id)), [get]);
 
+  // Path A / Path B progress per assignment, and which assignments have private instructions
+  const progressOf = useCallback(async (courseId: number) => {
+    const res = await request<ProgressReply>({ MESSAGE: { METHOD: "POST", INFO: "assignmentProgress", PARAMS: { COURSEID: courseId } } })
+      .catch(() => ({ ASSIGNMENTS: [] } as ProgressReply));
+    return {
+      byAssignment: Object.fromEntries(res.ASSIGNMENTS.map((a) => [a.ASSIGNMENTID, a.STUDENTS])) as Record<number, Progress[]>,
+      private: new Set(res.ASSIGNMENTS.filter((a) => a.HASINSTRUCTIONS).map((a) => a.ASSIGNMENTID)),
+    };
+  }, [request]);
+  const [refreshing, setRefreshing] = useState(false);
+  async function refreshProgress() {
+    if (!courses?.length || refreshing) return;
+    setRefreshing(true);
+    const fresh = await Promise.all(courses.map((c) => progressOf(c.id)));
+    setCourses((cs) => cs && cs.map((c) => {
+      const i = courses.findIndex((x) => x.id === c.id);
+      return i < 0 ? c : { ...c, progress: fresh[i].byAssignment };
+    }));
+    setRefreshing(false);
+  }
+
   useEffect(() => {
     if (!serverUser) { setCourses(null); return; }
     let alive = true;
@@ -130,15 +165,16 @@ export default function TeacherDashboard() {
       for (const c of rows) {
         const id = Number(c.id);
         const name = String(c.Course_Name ?? `Course ${id}`);
-        const [asgs, roster] = await Promise.all([get("AssignmentInfo", "CourseID", { COURSEID: id }), rosterOf(id)]);
-        found.push({ id, name, assignments: asgs.map((a) => toAssignment(a, name)), roster });
+        const [asgs, roster, progress] = await Promise.all([get("AssignmentInfo", "CourseID", { COURSEID: id }), rosterOf(id), progressOf(id)]);
+        found.push({ id, name, roster, progress: progress.byAssignment,
+          assignments: asgs.map((a) => ({ ...toAssignment(a, name), hasInstructions: progress.private.has(Number(a.id)) })) });
       }
       if (!alive) return;
       setStudents(list);
       setCourses(found);
     })().catch((e: Error) => { if (alive) { setCourses([]); setLoadError(e.message); } });
     return () => { alive = false; };
-  }, [serverUser, get, request, rosterOf]);
+  }, [serverUser, get, request, rosterOf, progressOf]);
 
   function toggle(courseId: number, studentId: number) {
     setPicked((p) => {
@@ -181,7 +217,7 @@ export default function TeacherDashboard() {
     setCreateMsg(null);
     try {
       const res = await request<{ COURSEID: number; NAME: string }>({ MESSAGE: { METHOD: "POST", INFO: "createCourse", PARAMS: { NAME: name } } });
-      setCourses((cs) => [{ id: res.COURSEID, name: res.NAME, assignments: [], roster: [] }, ...(cs ?? [])]);
+      setCourses((cs) => [{ id: res.COURSEID, name: res.NAME, assignments: [], roster: [], progress: {} }, ...(cs ?? [])]);
       setNewName("");
       setCreateMsg({ ok: true, text: `Created ${res.NAME}. Add students to it below.` });
     } catch (err) {
@@ -203,6 +239,8 @@ export default function TeacherDashboard() {
   const list = courses ?? [];
   const enrolled = new Set(list.flatMap((c) => c.roster));
   const allAssignments = list.flatMap((c) => c.assignments);
+  const allProgress = list.flatMap((c) => Object.values(c.progress).flat());
+  const escalated = allProgress.filter((p) => p.STATUS === "escalated").length;
   const noClass = <div className="note">You don't have a class yet. Create one under <button className="btn sec sm" onClick={() => go("classes")}>Classes and Students</button></div>;
 
   /* ---------- Overview: stat cards + roster (like the redesign's Overview) ---------- */
@@ -212,6 +250,7 @@ export default function TeacherDashboard() {
       ["Students enrolled", enrolled.size],
       ["Assignments", allAssignments.length],
       ["Assignments with a rubric", allAssignments.filter((a) => a.hasRubric).length],
+      ["Escalated to you", escalated],
     ];
     return <>
       <Head title="Overview" sub={(firstName ? `Welcome back, ${firstName}. ` : "") + "Your classes at a glance."} />
@@ -317,18 +356,19 @@ export default function TeacherDashboard() {
   /* ---------- Assignment Setup: assignments + their files, per class ---------- */
   function Setup() {
     return <>
-      <Head title="Assignment Setup" sub="Add assignments with an assignment sheet and rubric (PDF or DOCX). Students can open them, and the AI tutor reads them." />
+      <Head title="Assignment Setup" sub="Add assignments with a problem statement, a rubric and private instructor instructions (PDF or DOCX). Students can open the problem statement and rubric only." />
       {!list.length ? noClass : list.map((c) => (
         <div className="card" key={c.id}>
           <h3>{c.name}</h3>
           {c.assignments.length ? (
             <div className="scroll"><table>
-              <thead><tr><th>Assignment</th><th>Assignment file</th><th>Rubric</th><th></th></tr></thead>
+              <thead><tr><th>Assignment</th><th>Problem statement</th><th>Rubric</th><th>Instructions</th><th></th></tr></thead>
               <tbody>{c.assignments.map((a) => (
                 <tr key={a.id}>
                   <td>{a.description || `Assignment ${a.id}`}</td>
                   <td>{a.hasFile ? <span className="pill p-ok">uploaded</span> : <span className="pill p-mute">none</span>}</td>
                   <td>{a.hasRubric ? <span className="pill p-ok">uploaded</span> : <span className="pill p-mute">none</span>}</td>
+                  <td>{a.hasInstructions ? <span className="pill p-info">private</span> : <span className="pill p-mute">none</span>}</td>
                   <td><FileLinks a={a} /></td>
                 </tr>
               ))}</tbody>
@@ -341,8 +381,51 @@ export default function TeacherDashboard() {
     </>;
   }
 
+  /* ---------- Student Progress: Path A / Path B per student, escalations ---------- */
+  function StudentProgress() {
+    const pathCell = (p: Progress) => {
+      if (p.PATH === "B" && p.STATUS === "escalated") return <span className="pill p-bad">Escalated to you</span>;
+      if (p.PATH === "B") return <span className="pill p-warn">Guided correction · hint {p.TIER} of {p.MAXTIER}</span>;
+      if (p.PATH === "A") return <span className="pill p-ok">{p.STATUS === "resolved" ? "Fixed · understanding review" : "Understanding review"}</span>;
+      return <span className="pill p-mute">not checked yet</span>;
+    };
+    return <>
+      <Head title="Student Progress" sub="Each upload is checked against the problem statement, rubric and your instructions. Students whose work doesn't meet the assignment yet get guided correction (Path B): one issue at a time, with hints that get more focused each time they re-upload and it still fails. After the last hint level it is escalated to you." />
+      <div className="row"><button className="btn sec sm" onClick={refreshProgress} disabled={refreshing}>{refreshing ? "Refreshing…" : "Refresh"}</button></div>
+      {!list.length ? noClass : list.map((c) => (
+        <div className="card" key={c.id}>
+          <h3>{c.name}</h3>
+          {!c.assignments.length ? <p className="muted">No assignments yet.</p> : c.assignments.map((a) => {
+            const rows = c.progress[a.id] ?? [];
+            return (
+              <div key={a.id} style={{ marginTop: 10 }}>
+                <h3 style={{ fontSize: ".9rem" }}>{a.description || `Assignment ${a.id}`}</h3>
+                {rows.length ? <div className="scroll"><table>
+                  <thead><tr><th>Student</th><th>Uploads</th><th>Where they are</th><th>Current issue (only you see this)</th><th>Fixed</th></tr></thead>
+                  <tbody>{rows.map((p) => (
+                    <tr key={p.STUDENTID}>
+                      <td>{p.NAME}</td>
+                      <td className="mono">{p.UPLOADS}</td>
+                      <td>{pathCell(p)}</td>
+                      <td>{p.PATH === "B" ? <>
+                        <strong>{p.CONCEPT}</strong>{p.DEFECT ? <span className="mono"> ({p.DEFECT})</span> : null}
+                        {p.SYMPTOM && <div className="muted" style={{ fontSize: ".8rem" }}>{p.SYMPTOM}</div>}
+                        {(p.ISSUES ?? 0) > 1 && <div className="muted" style={{ fontSize: ".8rem" }}>{(p.ISSUES ?? 0) - 1} more after this one</div>}
+                      </> : <span className="muted">—</span>}</td>
+                      <td className="mono">{p.FIXED ?? 0}</td>
+                    </tr>
+                  ))}</tbody>
+                </table></div> : <p className="muted">No uploads yet.</p>}
+              </div>
+            );
+          })}
+        </div>
+      ))}
+    </>;
+  }
+
   // Called as plain functions (not <Overview />) so typing in a form doesn't remount it and lose focus
-  const view = { overview: Overview, classes: Classes, setup: Setup }[tab];
+  const view = { overview: Overview, classes: Classes, setup: Setup, progress: StudentProgress }[tab];
 
   return (
     <>

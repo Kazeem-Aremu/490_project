@@ -30,8 +30,9 @@ WS_PORT = 8343
 
 ## requests whose USERID must be the signed-in user's
 USER_SCOPED_POSTS = {"startAIConversation", "sendAIMessage", "createSubmission", "enrollStudent", "unenrollStudent", "createCourse",
-                     "createAssignment", "assignmentFile"}
-USER_SCOPED_GETS = {"StudentList"}
+                     "createAssignment", "assignmentFile", "assignmentProgress",
+                     "updateSession", "recordAnswer"}   # WS4 session state (session-state-progress)
+USER_SCOPED_GETS = {"StudentList", "sessionInfo"}
 
 
 class WebSocketBridge:

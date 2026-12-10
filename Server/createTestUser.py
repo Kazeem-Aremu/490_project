@@ -18,7 +18,7 @@ import getpass
 import sys
 import traceback
 
-from DataBaseHandler import DataBaseHandler, USER, USER_ID, USER_NAME, USER_ROLE
+from DataBaseHandler import DataBaseHandler, USER, USER_AUTH_ID, USER_ID, USER_NAME, USER_ROLE
 from AuthService import SIGNUP_ROLES, USER_ROW_KEY
 from linkAuthUser import find_auth_user
 
@@ -41,26 +41,29 @@ def main():
         print(f"{email} already has a portal account. Use linkAuthUser.py to check or change its USER row.")
         return 1
 
-    # 1) the USER row the server uses (same as AuthService does on a first sign in)
+    # 1) the Supabase Auth account, already confirmed (first: USER.AUTH_ID must point at a real login)
     name = f"{first} {last}".strip() or email
-    row = db.one(db.supabase.table(USER).insert([{USER_NAME: name, USER_ROLE: role}]).execute().data)
-    if row is None:
-        print("Could not create the USER row.")
-        return 1
-
-    # 2) the Supabase Auth account, already confirmed and already linked to that row
     try:
-        db.supabase.auth.admin.create_user({
+        auth_user = db.supabase.auth.admin.create_user({
             "email": email,
             "password": password,
             "email_confirm": True,
             "user_metadata": {"first_name": first, "last_name": last, "role": role},
-            "app_metadata": {USER_ROW_KEY: row[USER_ID]},
-        })
+        }).user
     except Exception as e:
         traceback.print_exc()
-        db.supabase.table(USER).delete().eq(USER_ID, row[USER_ID]).execute()  # don't leave an orphan row
         print(f"\nCould not create the account: {e}")
+        return 1
+
+    # 2) its USER row (same as AuthService does on a first sign in), linked both ways
+    try:
+        row = db.one(db.supabase.table(USER).insert([{USER_NAME: name, USER_ROLE: role,
+                                                      USER_AUTH_ID: auth_user.id}]).execute().data)
+        db.supabase.auth.admin.update_user_by_id(auth_user.id, {"app_metadata": {USER_ROW_KEY: row[USER_ID]}})
+    except Exception as e:
+        traceback.print_exc()
+        db.supabase.auth.admin.delete_user(auth_user.id)  # deleting the login also removes its row (cascade)
+        print(f"\nCould not create the USER row: {e}")
         return 1
 
     print(f"Created {role} {name} <{email}> (USER {row[USER_ID]}). They can sign in on the portal now.")

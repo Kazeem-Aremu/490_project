@@ -4,9 +4,8 @@ import "./ChatBox.css";
 import { useWebSocket } from "../contexts/ClientContextProvider";
 import { useAuth } from "../contexts/AuthContext";
 import SiteNav from "../components/SiteNav";
-import { type Assignment, assignmentLabel, loadAssignments } from "../api/assignments";
+import { type Assignment, type PathInfo, assignmentLabel, loadAssignments } from "../api/assignments";
 import { type Uploads, handoffFor, readUploads, uploadedWork } from "../api/uploads";
-
 const SNAPSHOT_LINES = 15;
 const MAX_ATTACH = 2 * 1024 * 1024;
 
@@ -30,7 +29,7 @@ export type ChatHandoff = { submission: Submission; assignmentId: number; submis
 
 type Check = { label: string; pass: boolean; detail: string; state?: "pending" | "running" | "done" };
 type ChatMessage = { id: string | number; from: "bot" | "me"; text?: string; file?: FileInfo };
-type Tutor = { convoId: number; fileName: string };
+type Tutor = { convoId: number; fileName: string; path: PathInfo };
 
 const GREETING: ChatMessage = {
   id: 1, from: "bot", text: "Hi! Upload your work for an assignment on your Dashboard, then press \"Chat about this assignment\" and I'll go over it with you.",
@@ -84,6 +83,24 @@ function buildChecks(code: string): Check[] {
       detail: longLines ? `${longLines} line${longLines > 1 ? "s" : ""} over 100 characters` : "All lines under 100 characters",
     },
   ];
+}
+
+// Where this upload is in the review: Path A (understanding questions) or Path B (guided correction)
+function PathStatus({ path }: { path: PathInfo }) {
+  if (path.PATH === "B" && path.STATUS === "escalated") {
+    return <span className="meta"><span className="pill">Sent to your instructor</span> They'll follow up with you. You can keep asking
+      questions, and a new upload is still checked again.</span>;
+  }
+  if (path.PATH === "B") {
+    return <span className="meta"><span className="pill">Guided correction · hint level {path.TIER} of {path.MAXTIER}</span>{" "}
+      {(path.VERSION ?? 1) > 1 ? `Version ${path.VERSION}. ` : ""}Fix one thing at a time. When you've changed your code, <Link to="/dashboard">upload
+      the new version</Link> to have it checked again.</span>;
+  }
+  if (path.PATH === "A") {
+    return <span className="meta"><span className="pill">{path.STATUS === "resolved" ? "Fixed! Understanding review" : "Understanding review"}</span>{" "}
+      Your work meets the assignment's checks. Now explain how it works.</span>;
+  }
+  return null;
 }
 
 function ChatBox() {
@@ -241,10 +258,10 @@ function ChatBox() {
     setTutorBusy(true);
     setTyping(true);
     try {
-      const convo = await request<{ CONVOID: number; MESSAGES: { role: string; content: string }[] }>({ MESSAGE: { METHOD: "POST", INFO: "startAIConversation",
-        PARAMS: { SUBMISSIONID: submissionId } } });
+      const convo = await request<PathInfo & { CONVOID: number; MESSAGES: { role: string; content: string }[] }>({ MESSAGE: { METHOD: "POST", INFO: "startAIConversation",
+        PARAMS: { SUBMISSIONID: submissionId } } }, 180_000);
       const stamp = Date.now();
-      setTutor({ convoId: convo.CONVOID, fileName });
+      setTutor({ convoId: convo.CONVOID, fileName, path: convo });
       setMessages((m) => [...m, ...convo.MESSAGES.map((x, i) => ({ id: `tutor-${convo.CONVOID}-${stamp}-${i}`, from: (x.role === "user" ? "me" : "bot") as ChatMessage["from"], text: x.content }))]);
     } catch (e) {
       addBot(`I couldn't start the AI tutor: ${(e as Error).message}`);
@@ -285,8 +302,8 @@ function ChatBox() {
       return;
     }
     setTyping(true);
-    request<{ REPLY: string }>({ MESSAGE: { METHOD: "POST", INFO: "sendAIMessage", PARAMS: { CONVOID: tutor.convoId, TEXT: text } } })
-      .then((m) => addBot(m.REPLY))
+    request<PathInfo & { REPLY: string }>({ MESSAGE: { METHOD: "POST", INFO: "sendAIMessage", PARAMS: { CONVOID: tutor.convoId, TEXT: text } } })
+      .then((m) => { addBot(m.REPLY); setTutor((t) => t && { ...t, path: m }); })
       .catch((e: Error) => addBot(`The AI tutor didn't answer: ${e.message}`))
       .finally(() => setTyping(false));
   }
@@ -356,7 +373,10 @@ function ChatBox() {
                 {tutorStatus ? (
                   <span className="meta">{tutorStatus}</span>
                 ) : tutor ? (
-                  <span className="meta">Talking about {tutor.fileName}</span>
+                  <>
+                    <span className="meta">Talking about {tutor.fileName}</span>
+                    <PathStatus path={tutor.path} />
+                  </>
                 ) : tutorBusy ? (
                   <span className="meta">Starting the AI tutor…</span>
                 ) : (

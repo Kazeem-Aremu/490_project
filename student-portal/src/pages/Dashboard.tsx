@@ -125,8 +125,8 @@ function StudentDashboard() {
                 </> : <span className="pill p-mute">not uploaded</span>}
               </div>
               <div className="note">
-                {up ? "Your work is uploaded. Chat with the AI tutor about it, or upload a new version."
-                  : "Upload your solution to start. Then the AI tutor goes over it with you."}
+                {up ? "Your work is uploaded. Chat with the AI tutor about it. After you fix something, upload the new version: it is checked again and the tutor picks up where you left off."
+                  : "Upload your solution to start. It is checked against the assignment, then the AI tutor goes over it with you."}
               </div>
               {errors[a.id] && <div className="note bad" role="alert">{errors[a.id]}</div>}
               <div className="row" style={{ marginTop: 10 }}>
