@@ -1,10 +1,11 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import "./ChatBox.css";
 import { useWebSocket } from "../contexts/ClientContextProvider";
 import { useAuth } from "../contexts/AuthContext";
 import SiteNav from "../components/SiteNav";
 import { type Assignment, assignmentLabel, loadAssignments } from "../api/assignments";
+import { type Uploads, handoffFor, readUploads, uploadedWork } from "../api/uploads";
 
 const SNAPSHOT_LINES = 15;
 const MAX_ATTACH = 2 * 1024 * 1024;
@@ -30,6 +31,10 @@ export type ChatHandoff = { submission: Submission; assignmentId: number; submis
 type Check = { label: string; pass: boolean; detail: string; state?: "pending" | "running" | "done" };
 type ChatMessage = { id: string | number; from: "bot" | "me"; text?: string; file?: FileInfo };
 type Tutor = { convoId: number; fileName: string };
+
+const GREETING: ChatMessage = {
+  id: 1, from: "bot", text: "Hi! Upload your work for an assignment on your Dashboard, then press \"Chat about this assignment\" and I'll go over it with you.",
+};
 
 /* ---------- The checks run on the submitted code ---------- */
 function buildChecks(code: string): Check[] {
@@ -84,9 +89,7 @@ function buildChecks(code: string): Check[] {
 function ChatBox() {
   const [file, setFile] = useState<FileInfo | null>(null); // { name, size, lines, code }
   const [checks, setChecks] = useState<Check[]>([]); // each: {label, detail, pass, state}
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    { id: 1, from: "bot", text: "Hi! Upload your work for an assignment on your Dashboard, then press \"Chat about this assignment\" and I'll go over it with you." },
-  ]);
+  const [messages, setMessages] = useState<ChatMessage[]>([GREETING]);
   const [input, setInput] = useState("");
   const [typing, setTyping] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
@@ -94,6 +97,7 @@ function ChatBox() {
   const lastSent = useRef<number | string | null>(null);
   const openedSubmission = useRef<number | null>(null);
   const location = useLocation();
+  const navigate = useNavigate();
 
   // AI tutor (Python server: createSubmission -> startAIConversation -> sendAIMessage)
   const { request, isConnected } = useWebSocket();
@@ -102,11 +106,13 @@ function ChatBox() {
   const [assignmentId, setAssignmentId] = useState<number | "">("");
   const [tutor, setTutor] = useState<Tutor | null>(null);
   const [tutorBusy, setTutorBusy] = useState(false);
+  const [uploads, setUploads] = useState<Uploads>({}); // saved by the dashboard in this browser
 
   const analysisDone = checks.length > 0 && checks.every((c) => c.state === "done");
   const passedCount = checks.filter((c) => c.state === "done" && c.pass).length;
   const doneCount = checks.filter((c) => c.state === "done").length;
   const handoff = location.state as ChatHandoff | null;
+  const work = uploadedWork(uploads, assignments);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -145,9 +151,28 @@ function ChatBox() {
     runChecks(info);
   }
 
-  // 1) Sent from the dashboard ("Chat about this assignment")
+  useEffect(() => {
+    setUploads(serverUser ? readUploads(serverUser.id) : {});
+  }, [serverUser]);
+
+  // 0) Opened from the nav bar (no handoff): reopen the most recent upload's conversation.
+  // Waits for the assignments so it doesn't pick work for a course the student has left.
+  useEffect(() => {
+    if (handoff || assignments === null) return;
+    const latest = uploadedWork(uploads, assignments)[0];
+    if (latest) navigate("/chat", { replace: true, state: handoffFor(latest.assignmentId, latest.up) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.state, uploads, assignments]);
+
+  // 1) Sent from the dashboard ("Chat about this assignment") or picked under "Your work"
   useEffect(() => {
     if (!handoff?.submission) return;
+    // Switching to another assignment's work: start from a clean chat so conversations don't mix
+    if (openedSubmission.current !== null && openedSubmission.current !== handoff.submissionId) {
+      openedSubmission.current = null;
+      setTutor(null);
+      setMessages([GREETING]);
+    }
     loadSubmission(handoff.submission);
     if (handoff.assignmentId) setAssignmentId(handoff.assignmentId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -266,6 +291,17 @@ function ChatBox() {
       .finally(() => setTyping(false));
   }
 
+  // "Your work": open the conversation for another assignment's upload
+  function switchWork(id: number) {
+    const w = work.find((x) => x.assignmentId === id);
+    if (w) navigate("/chat", { replace: true, state: handoffFor(w.assignmentId, w.up) });
+  }
+
+  function workLabel(id: number, fileName: string) {
+    const a = assignments?.find((x) => x.id === id);
+    return `${a ? assignmentLabel(a) : `Assignment ${id}`} · ${fileName}`;
+  }
+
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
   }
@@ -288,6 +324,17 @@ function ChatBox() {
         </header>
 
         <div className="work">
+          {work.length > 0 && (
+            <div className="workbar">
+              <label htmlFor="your-work"><strong>Your work</strong></label>
+              <select id="your-work" value={handoff?.assignmentId ?? ""} disabled={typing || tutorBusy}
+                onChange={(e) => switchWork(Number(e.target.value))}>
+                {!handoff && <option value="">Choose an assignment…</option>}
+                {work.map((w) => <option key={w.assignmentId} value={w.assignmentId}>{workLabel(w.assignmentId, w.up.name)}</option>)}
+              </select>
+            </div>
+          )}
+
           {!file ? (
             <div className="empty">
               <strong>No assignment selected yet</strong>

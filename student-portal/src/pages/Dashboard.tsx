@@ -5,7 +5,7 @@ import SiteNav from "../components/SiteNav";
 import { useAuth } from "../contexts/AuthContext";
 import { useWebSocket } from "../contexts/ClientContextProvider";
 import { type Assignment, loadAssignments } from "../api/assignments";
-import type { ChatHandoff } from "./ChatBox";
+import { type Upload, type Uploads, handoffFor, readUploads, writeUploads } from "../api/uploads";
 import TeacherDashboard from "./TeacherDashboard";
 import FileLinks from "../components/FileLinks";
 
@@ -15,18 +15,6 @@ import FileLinks from "../components/FileLinks";
 const MAX_UPLOAD = 200_000; // bytes; same as the server's MAX_FILE_BYTES
 const ACCEPT = ".py,.js,.jsx,.ts,.tsx,.java,.c,.cpp,.cs,.html,.css,.txt,.md,.json,.csv";
 
-// The latest upload per assignment. The server keeps the file; the browser remembers which
-// submission is the latest so "Chat about this assignment" still works after a reload.
-type Upload = { submissionId: number; name: string; code: string; size: number; at: number };
-type Uploads = Record<number, Upload>;
-
-const storeKey = (userId: number) => `dashboard_uploads_${userId}`;
-function readUploads(userId: number): Uploads {
-  try { return JSON.parse(localStorage.getItem(storeKey(userId)) || "{}"); } catch { return {}; }
-}
-function writeUploads(userId: number, uploads: Uploads) {
-  try { localStorage.setItem(storeKey(userId), JSON.stringify(uploads)); } catch { /* storage full or blocked */ }
-}
 const fmt = (t: number) => new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 function StudentDashboard() {
@@ -81,12 +69,7 @@ function StudentDashboard() {
   }
 
   function openChat(a: Assignment, up: Upload) {
-    const state: ChatHandoff = {
-      submission: { name: up.name, code: up.code, size: up.size, sentAt: up.submissionId },
-      assignmentId: a.id,
-      submissionId: up.submissionId,
-    };
-    navigate("/chat", { state });
+    navigate("/chat", { state: handoffFor(a.id, up) });
   }
 
   let status: string | null = null;
