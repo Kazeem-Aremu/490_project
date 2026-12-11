@@ -147,13 +147,13 @@
 .chatbox-page .clip:hover { border-color: var(--maroon); background: #fbf6f7; }
 .chatbox-page .clip input { display: none; }
 
-/* AI tutor bar (connects the chat to the server's AI tutor) */
-.chatbox-page .tutorbar {
+/* AI tutor bar (connects the chat to the server's AI tutor) and "Your work" bar (switches assignments) */
+.chatbox-page .tutorbar, .chatbox-page .workbar {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px;
 }
 .chatbox-page .tutorbar .meta { color: var(--muted); font-size: 12px; }
-.chatbox-page .tutorbar select {
+.chatbox-page .tutorbar select, .chatbox-page .workbar select {
   font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--text); max-width: 100%;
 }
 .chatbox-page .tutorbar .btn { padding: 7px 14px; font-size: 13px; }
