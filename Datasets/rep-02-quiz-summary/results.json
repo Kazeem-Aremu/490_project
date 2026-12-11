@@ -1,0 +1,170 @@
+{
+  "note": "Recorded results for the frozen dataset. Produced by hand-tracing each specimen against config.json (no code is run on the server). suite_version is written by Tools/freeze_dataset.py.",
+  "suite_version": "suite-dc67dab60ebd",
+  "specimens": {
+    "q01_initial.py": {
+      "T1": {
+        "passed": false,
+        "observed": "Invalid score\nValid scores: 3\nPassed: 1\nFailed: 1\nAverage: 40.00"
+      },
+      "T2": {
+        "passed": false
+      },
+      "T3": {
+        "passed": false
+      },
+      "T4": {
+        "passed": false
+      },
+      "T5": {
+        "passed": true
+      },
+      "T6": {
+        "passed": true
+      },
+      "T7": {
+        "passed": true
+      }
+    },
+    "q02_still_e1.py": {
+      "T1": {
+        "passed": false,
+        "observed": "Invalid score\nValid scores: 3\nPassed: 1\nFailed: 1\nAverage: 40.00"
+      },
+      "T2": {
+        "passed": false
+      },
+      "T3": {
+        "passed": false
+      },
+      "T4": {
+        "passed": false
+      },
+      "T5": {
+        "passed": true
+      },
+      "T6": {
+        "passed": true
+      },
+      "T7": {
+        "passed": true
+      }
+    },
+    "q03_fixed_e1.py": {
+      "T1": {
+        "passed": true
+      },
+      "T2": {
+        "passed": true
+      },
+      "T3": {
+        "passed": false
+      },
+      "T4": {
+        "passed": false
+      },
+      "T5": {
+        "passed": true
+      },
+      "T6": {
+        "passed": true
+      },
+      "T7": {
+        "passed": true
+      }
+    },
+    "q04_fixed_all.py": {
+      "T1": {
+        "passed": true
+      },
+      "T2": {
+        "passed": true
+      },
+      "T3": {
+        "passed": true
+      },
+      "T4": {
+        "passed": true
+      },
+      "T5": {
+        "passed": true
+      },
+      "T6": {
+        "passed": true
+      },
+      "T7": {
+        "passed": true
+      }
+    },
+    "q06_runtime.py": {
+      "T1": {
+        "passed": true
+      },
+      "T2": {
+        "passed": true
+      },
+      "T3": {
+        "passed": true
+      },
+      "T4": {
+        "passed": true
+      },
+      "T5": {
+        "passed": false,
+        "error": "ZeroDivisionError"
+      },
+      "T6": {
+        "passed": true
+      },
+      "T7": {
+        "passed": true
+      }
+    },
+    "q08_quality_only.py": {
+      "T1": {
+        "passed": true
+      },
+      "T2": {
+        "passed": true
+      },
+      "T3": {
+        "passed": true
+      },
+      "T4": {
+        "passed": true
+      },
+      "T5": {
+        "passed": true
+      },
+      "T6": {
+        "passed": true
+      },
+      "T7": {
+        "passed": true
+      }
+    },
+    "q09_requirement_list.py": {
+      "T1": {
+        "passed": true
+      },
+      "T2": {
+        "passed": true
+      },
+      "T3": {
+        "passed": true
+      },
+      "T4": {
+        "passed": true
+      },
+      "T5": {
+        "passed": true
+      },
+      "T6": {
+        "passed": true
+      },
+      "T7": {
+        "passed": true
+      }
+    }
+  }
+}

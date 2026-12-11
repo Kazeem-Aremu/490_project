@@ -5,9 +5,24 @@ import type { useWebSocket } from "../contexts/ClientContextProvider";
 // this (from assignmentProgress); students can't see or open them.
 export type Assignment = { id: number; courseName: string; description: string; hasFile: boolean; hasRubric: boolean; hasInstructions?: boolean };
 export type FileKind = "assignment" | "rubric" | "instructions";
+// files a teacher can upload with an assignment; "config" is the private test suite (assignment-config/1.0 JSON)
+export type UploadKind = FileKind | "config";
 
 // Where a submission is in the review (server: PathB.summary). PATH "B" is guided correction.
-export type PathInfo = { PATH: "A" | "B" | "TUTOR" | null; STATUS?: "active" | "resolved" | "escalated"; TIER?: number; MAXTIER?: number; VERSION?: number; FIXED?: number };
+// PATH "MANUAL": the deterministic checks couldn't evaluate it (and the AI check couldn't either), so the instructor reviews it. TESTS: the student's own test counts.
+export type PathInfo = { PATH: "A" | "B" | "MANUAL" | "TUTOR" | null; STATUS?: "active" | "resolved" | "escalated" | "manual_review";
+  TIER?: number; MAXTIER?: number; VERSION?: number; FIXED?: number; TESTS?: { PASSED: number; TOTAL: number }; EVIDENCE?: Evidence | null;
+  JUDGEDBY?: "AI";  // no test results (no config, or no recorded result): the AI check decided the path
+  NOTES?: { TEXT: string; AT: string }[]; CLOSED?: boolean };  // instructor comments / closed session (PathBInstructor)
+
+// Level 0 evidence (server: PathB.evidence): only what the student may see. Hidden tests are a count only.
+export type Evidence = {
+  CATEGORY: string | null; WHAT: string; PASSED?: number; TOTAL?: number;
+  REQUIREMENT?: string | null; REQUIREMENTTEXT?: string | null; ISSUECATEGORY?: string;
+  VISIBLE?: { TEST_ID: string; STDIN?: string; EXPECTED?: string; OBSERVED?: string; RULE?: string }[];
+  HIDDENFAILED?: number; ERRORS?: string[]; UNCERTAIN?: boolean; REMAINING?: number;
+  SYNTAX?: { TYPE: string; MESSAGE: string; LINE: number | null };
+};
 
 type Request = ReturnType<typeof useWebSocket>["request"];
 type Row = Record<string, unknown>;

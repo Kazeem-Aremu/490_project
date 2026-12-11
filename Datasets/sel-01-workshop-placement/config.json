@@ -1,0 +1,50 @@
+{
+  "schema": "assignment-config/1.0",
+  "title": "SEL-01 Campus Workshop Placement",
+  "language": "python3",
+  "threshold": "all",
+  "min_comments": 3,
+  "outcomes": [
+    {"id": "LO-SEL-1", "text": "Validate inputs against inclusive ranges"},
+    {"id": "LO-SEL-2", "text": "Combine conditions with the correct logical operator"},
+    {"id": "LO-SEL-3", "text": "Order selection branches so the most specific case is tested first"},
+    {"id": "LO-SEL-4", "text": "Produce exactly the required output"}
+  ],
+  "requirements": [
+    {"id": "SEL-R1", "text": "Read score first and practice_hours second, one integer per line.", "outcomes": ["LO-SEL-4"]},
+    {"id": "SEL-R2", "text": "A valid score is 0 through 100; valid practice hours are 0 through 40. Both endpoints are included.", "outcomes": ["LO-SEL-1"]},
+    {"id": "SEL-R3", "text": "If either input is outside its valid range, output Invalid input and no placement.", "outcomes": ["LO-SEL-1"]},
+    {"id": "SEL-R4", "text": "Advanced: score is at least 80 AND practice hours are at least 10.", "outcomes": ["LO-SEL-2", "LO-SEL-3"]},
+    {"id": "SEL-R5", "text": "Otherwise, Standard: score is at least 60. All remaining valid cases are Foundation.", "outcomes": ["LO-SEL-3"]},
+    {"id": "SEL-R6", "text": "Use selection (if/elif/else or nested if). Do not use repetition.", "outcomes": ["LO-SEL-3"]},
+    {"id": "SEL-R7", "text": "For valid input, output Placement: followed by one space and the placement name.", "outcomes": ["LO-SEL-4"]}
+  ],
+  "tests": [
+    {"id": "T1",  "requirement": "SEL-R4", "visible": true,  "stdin": "80\n10\n",  "expected": "Placement: Advanced"},
+    {"id": "T2",  "requirement": "SEL-R4", "visible": true,  "stdin": "80\n9\n",   "expected": "Placement: Standard"},
+    {"id": "T3",  "requirement": "SEL-R3", "visible": true,  "stdin": "101\n10\n", "expected": "Invalid input"},
+    {"id": "T4",  "requirement": "SEL-R2", "visible": false, "stdin": "100\n40\n", "expected": "Placement: Advanced"},
+    {"id": "T5",  "requirement": "SEL-R2", "visible": false, "stdin": "0\n0\n",    "expected": "Placement: Foundation"},
+    {"id": "T6",  "requirement": "SEL-R4", "visible": false, "stdin": "85\n0\n",   "expected": "Placement: Standard"},
+    {"id": "T7",  "requirement": "SEL-R3", "visible": false, "stdin": "50\n41\n",  "expected": "Invalid input"},
+    {"id": "T8",  "requirement": "SEL-R5", "visible": false, "stdin": "60\n0\n",   "expected": "Placement: Standard"},
+    {"id": "T9",  "requirement": "SEL-R4", "visible": false, "stdin": "59\n40\n",  "expected": "Placement: Foundation"},
+    {"id": "T10", "requirement": "SEL-R3", "visible": false, "stdin": "-1\n10\n",  "expected": "Invalid input"}
+  ],
+  "static_rules": [
+    {"id": "S1", "requirement": "SEL-R6", "visible": true, "forbid": ["loop", "comprehension"],
+     "message": "Use selection only; no loops."}
+  ],
+  "hints": {
+    "SEL-R2": ["Which endpoints are included in the stated score range?",
+               "Trace the validation expression when the score is exactly 100.",
+               "The kind of change needed: an endpoint that the rule includes is being rejected."],
+    "SEL-R4": ["Must a participant satisfy one prerequisite or both?",
+               "For score 85 and hours 0, evaluate each Boolean part and then the whole condition.",
+               "The kind of change needed: the two prerequisites are joined so that either one is enough, but the rule needs both."],
+    "SEL-R6": ["Does this problem need anything to repeat?",
+               "How many times does your program read each input, and does that need a loop?",
+               "The kind of change needed: read each value once, directly, without repetition."]
+  },
+  "policy": {"max_tier": 3}
+}

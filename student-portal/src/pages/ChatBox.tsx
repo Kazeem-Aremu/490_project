@@ -4,7 +4,7 @@ import "./ChatBox.css";
 import { useWebSocket } from "../contexts/ClientContextProvider";
 import { useAuth } from "../contexts/AuthContext";
 import SiteNav from "../components/SiteNav";
-import { type Assignment, type PathInfo, assignmentLabel, loadAssignments } from "../api/assignments";
+import { type Assignment, type Evidence, type PathInfo, assignmentLabel, loadAssignments } from "../api/assignments";
 
 const SNAPSHOT_LINES = 15;
 const MAX_ATTACH = 2 * 1024 * 1024;
@@ -81,20 +81,74 @@ function buildChecks(code: string): Check[] {
   ];
 }
 
+// Level 0 of the feedback ladder: what the automatic checks found, in plain words (never hidden test values)
+// Comments from the instructor, and a session the instructor closed (server: PathBInstructor)
+function InstructorNotes({ path }: { path: PathInfo }) {
+  if (!path.NOTES?.length && !path.CLOSED) return null;
+  return (
+    <div className="card instructor-notes" role="region" aria-labelledby="notes-title">
+      <h2 id="notes-title">From your instructor</h2>
+      {path.CLOSED && <p className="closed">Your instructor has closed this tutoring session for now. They will follow up with you.</p>}
+      {path.NOTES?.map((n, i) => <p key={i}><span className="when">{n.AT.replace("T", " ").slice(0, 16)}</span> {n.TEXT}</p>)}
+    </div>
+  );
+}
+
+function EvidencePanel({ ev }: { ev: Evidence }) {
+  const lines = (s?: string) => (s ?? "").trimEnd() || "(nothing)";
+  return (
+    <div className="card evidence" role="region" aria-labelledby="evidence-title">
+      <h2 id="evidence-title">What the checks found</h2>
+      {ev.WHAT && <p>{ev.WHAT}</p>}
+      {ev.TOTAL != null && <p className="detail">{ev.PASSED} of {ev.TOTAL} checks passed.</p>}
+      {ev.SYNTAX && <p className="detail">Python reports <span className="mono">{ev.SYNTAX.TYPE}</span>
+        {ev.SYNTAX.LINE ? <> near line {ev.SYNTAX.LINE}</> : null}: {ev.SYNTAX.MESSAGE}</p>}
+      {ev.REQUIREMENTTEXT && <>
+        <h3>The requirement we're working on{ev.REQUIREMENT ? ` (${ev.REQUIREMENT})` : ""}</h3>
+        <p>{ev.REQUIREMENTTEXT}</p>
+      </>}
+      {ev.ERRORS && ev.ERRORS.length > 0 && <p className="detail">The program stopped with: <span className="mono">{ev.ERRORS.join(", ")}</span></p>}
+      {ev.VISIBLE?.map((t) => t.RULE !== undefined ? (
+        <p key={t.TEST_ID} className="detail">Check {t.TEST_ID}: {t.RULE} Your program {t.OBSERVED}.</p>
+      ) : (
+        <div key={t.TEST_ID} className="evidence-test">
+          <div className="detail">Example test {t.TEST_ID}</div>
+          <div className="cols">
+            <div><div className="label">Input</div><pre className="mono">{lines(t.STDIN)}</pre></div>
+            <div><div className="label">Expected output</div><pre className="mono">{lines(t.EXPECTED)}</pre></div>
+            <div><div className="label">Your program printed</div><pre className="mono">{lines(t.OBSERVED)}</pre></div>
+          </div>
+        </div>
+      ))}
+      {(ev.HIDDENFAILED ?? 0) > 0 && <p className="detail">{ev.HIDDENFAILED} hidden check{ev.HIDDENFAILED === 1 ? "" : "s"} for
+        this requirement also failed. Hidden checks stay private so they test your understanding, not memorized answers.</p>}
+      {(ev.REMAINING ?? 0) > 0 && <p className="detail">After this, {ev.REMAINING} more requirement{ev.REMAINING === 1 ? "" : "s"} need work. We'll take them one at a time.</p>}
+      {ev.UNCERTAIN && <p className="note" role="note">The AI tutor isn't sure about the cause of this one, so its hints may be off.
+        Trust the test results above, and ask your instructor if the hints don't make sense.</p>}
+    </div>
+  );
+}
+
 // Where this upload is in the review: Path A (understanding questions) or Path B (guided correction)
 function PathStatus({ path }: { path: PathInfo }) {
+  const tests = path.TESTS ? ` ${path.TESTS.PASSED} of ${path.TESTS.TOTAL} checks passed.`
+    : path.JUDGEDBY === "AI" ? " The AI tutor reviewed your program (this assignment has no automatic tests yet)." : "";
+  if (path.PATH === "MANUAL") {
+    return <span className="meta"><span className="pill">Sent to your instructor for review</span> The automatic checks couldn't
+      evaluate this version, so your instructor will look at it. This doesn't mean your work is wrong.</span>;
+  }
   if (path.PATH === "B" && path.STATUS === "escalated") {
     return <span className="meta"><span className="pill">Sent to your instructor</span> They'll follow up with you. You can keep asking
       questions, and a new upload is still checked again.</span>;
   }
   if (path.PATH === "B") {
     return <span className="meta"><span className="pill">Guided correction · hint level {path.TIER} of {path.MAXTIER}</span>{" "}
-      {(path.VERSION ?? 1) > 1 ? `Version ${path.VERSION}. ` : ""}Fix one thing at a time. When you've changed your code, <Link to="/dashboard">upload
+      {(path.VERSION ?? 1) > 1 ? `Version ${path.VERSION}.` : ""}{tests} Fix one thing at a time. When you've changed your code, <Link to="/dashboard">upload
       the new version</Link> to have it checked again.</span>;
   }
   if (path.PATH === "A") {
     return <span className="meta"><span className="pill">{path.STATUS === "resolved" ? "Fixed! Understanding review" : "Understanding review"}</span>{" "}
-      Your work meets the assignment's checks. Now explain how it works.</span>;
+      {path.JUDGEDBY === "AI" ? "The AI tutor didn't find problems with your program." : "Your work meets the assignment's checks."} Now explain how it works.</span>;
   }
   return null;
 }
@@ -280,7 +334,10 @@ function ChatBox() {
     setTyping(true);
     request<PathInfo & { REPLY: string }>({ MESSAGE: { METHOD: "POST", INFO: "sendAIMessage", PARAMS: { CONVOID: tutor.convoId, TEXT: text } } })
       .then((m) => { addBot(m.REPLY); setTutor((t) => t && { ...t, path: m }); })
-      .catch((e: Error) => addBot(`The AI tutor didn't answer: ${e.message}`))
+      .catch((e: Error & { code?: string }) => {
+        if (e.code === "409") { setTutor((t) => t && { ...t, path: { ...t.path, CLOSED: true } }); addBot(e.message); }
+        else addBot(`The AI tutor didn't answer: ${e.message}`);
+      })
       .finally(() => setTyping(false));
   }
 
@@ -347,9 +404,12 @@ function ChatBox() {
                 )}
               </div>
 
+              {tutor && <InstructorNotes path={tutor.path} />}
+              {tutor?.path.EVIDENCE && tutor.path.PATH !== "A" && <EvidencePanel ev={tutor.path.EVIDENCE} />}
+
               <div className="results">
                 <div className="card">
-                  <h2>Code checks</h2>
+                  <h2>Style checks (quick, not graded)</h2>
                   <ul className="checks">
                     {checks.map((c) => {
                       const cls = c.state === "done" ? (c.pass ? "pass" : "fail") : c.state;
@@ -442,12 +502,13 @@ function ChatBox() {
               />
             </label>
             <textarea
-              placeholder={tutor ? "Ask the AI tutor anything…" : "Ask the AI anything…"}
+              placeholder={tutor?.path.CLOSED ? "Your instructor closed this tutoring session." : tutor ? "Ask the AI tutor anything…" : "Ask the AI anything…"}
+              disabled={!!tutor?.path.CLOSED}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={onKeyDown}
             />
-            <button className="btn" onClick={send} disabled={!input.trim() || typing}>Send</button>
+            <button className="btn" onClick={send} disabled={!input.trim() || typing || !!tutor?.path.CLOSED}>Send</button>
           </div>
         </section>
       </div>

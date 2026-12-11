@@ -1,0 +1,37 @@
+{
+  "dataset": "pathb-frozen",
+  "version": "1.0",
+  "frozen_on": "2026-12-07",
+  "categories": ["file_format", "syntax_compile", "runtime", "logical_test", "requirement", "quality_style", "security", "uncertain"],
+  "note": "Expected outcome for every frozen case. 'requirements' lists the failing requirements in Path B's issue order (most failing tests first, ties in the config's order). Inline cases have no specimen file.",
+  "cases": [
+    {"packet": "rep-02-quiz-summary", "file": "q01_initial.py",          "route": "FAIL", "reason": "WRONG_OUTPUT",      "category": "logical_test",   "requirements": ["REP-R2", "REP-R3", "REP-R5"], "defects": ["R-E1", "R-E2", "R-E3"]},
+    {"packet": "rep-02-quiz-summary", "file": "q02_still_e1.py",         "route": "FAIL", "reason": "WRONG_OUTPUT",      "category": "logical_test",   "requirements": ["REP-R2", "REP-R3", "REP-R5"], "defects": ["R-E1", "R-E2", "R-E3"]},
+    {"packet": "rep-02-quiz-summary", "file": "q03_fixed_e1.py",         "route": "FAIL", "reason": "WRONG_OUTPUT",      "category": "logical_test",   "requirements": ["REP-R3", "REP-R5"], "defects": ["R-E2", "R-E3"]},
+    {"packet": "rep-02-quiz-summary", "file": "q04_fixed_all.py",        "route": "PASS", "reason": null,                "category": null,             "requirements": []},
+    {"packet": "rep-02-quiz-summary", "file": "q05_syntax.py",           "route": "FAIL", "reason": "SYNTAX_ERROR",      "category": "syntax_compile", "requirements": []},
+    {"packet": "rep-02-quiz-summary", "file": "q06_runtime.py",          "route": "FAIL", "reason": "RUNTIME_EXCEPTION", "category": "runtime",        "requirements": ["REP-R5"]},
+    {"packet": "rep-02-quiz-summary", "file": "q07_prohibited.py",       "route": "MANUAL_REVIEW", "reason": "PROHIBITED_ACTION", "category": "security", "requirements": []},
+    {"packet": "rep-02-quiz-summary", "file": "q08_quality_only.py",     "route": "PASS", "reason": null,                "category": "quality_style",  "requirements": [], "warnings": ["MISSING_COMMENTS"]},
+    {"packet": "rep-02-quiz-summary", "file": "q09_requirement_list.py", "route": "FAIL", "reason": "WRONG_OUTPUT",      "category": "requirement",    "requirements": ["REP-R6"]},
+
+    {"packet": "sel-01-workshop-placement", "file": "w01_initial.py",          "route": "FAIL", "reason": "WRONG_OUTPUT",      "category": "logical_test",   "requirements": ["SEL-R4", "SEL-R2"], "defects": ["S-E2", "S-E1"]},
+    {"packet": "sel-01-workshop-placement", "file": "w02_fixed_e1.py",         "route": "FAIL", "reason": "WRONG_OUTPUT",      "category": "logical_test",   "requirements": ["SEL-R4"], "defects": ["S-E2"]},
+    {"packet": "sel-01-workshop-placement", "file": "w03_correct.py",          "route": "PASS", "reason": null,                "category": null,             "requirements": []},
+    {"packet": "sel-01-workshop-placement", "file": "w04_syntax.py",           "route": "FAIL", "reason": "SYNTAX_ERROR",      "category": "syntax_compile", "requirements": []},
+    {"packet": "sel-01-workshop-placement", "file": "w05_runtime.py",          "route": "FAIL", "reason": "RUNTIME_EXCEPTION", "category": "runtime",        "requirements": ["SEL-R2", "SEL-R4"]},
+    {"packet": "sel-01-workshop-placement", "file": "w06_requirement_loop.py", "route": "FAIL", "reason": "WRONG_OUTPUT",      "category": "requirement",    "requirements": ["SEL-R6"]},
+
+    {"packet": "sum-03-even-numbers", "file": "s01_odd_condition.py",    "route": "FAIL", "reason": "WRONG_OUTPUT",      "category": "logical_test",   "requirements": ["SUM-R2", "SUM-R1", "SUM-R3", "SUM-R4"]},
+    {"packet": "sum-03-even-numbers", "file": "s02_negative.py",         "route": "FAIL", "reason": "WRONG_OUTPUT",      "category": "logical_test",   "requirements": ["SUM-R2"]},
+    {"packet": "sum-03-even-numbers", "file": "s03_correct.py",          "route": "PASS", "reason": null,                "category": null,             "requirements": []},
+    {"packet": "sum-03-even-numbers", "file": "s04_no_message.py",       "route": "FAIL", "reason": "WRONG_OUTPUT",      "category": "logical_test",   "requirements": ["SUM-R4"]},
+    {"packet": "sum-03-even-numbers", "file": "s05_syntax.py",           "route": "FAIL", "reason": "SYNTAX_ERROR",      "category": "syntax_compile", "requirements": []},
+    {"packet": "sum-03-even-numbers", "file": "s06_requirement_list.py", "route": "FAIL", "reason": "WRONG_OUTPUT",      "category": "requirement",    "requirements": ["SUM-R5"]},
+
+    {"packet": "rep-02-quiz-summary", "inline": "",                               "route": "REJECTED",      "reason": "INVALID_UPLOAD",     "category": "file_format", "requirements": [], "case": "empty upload"},
+    {"packet": "rep-02-quiz-summary", "inline": "print(1)\u0000\u0000",           "route": "REJECTED",      "reason": "INVALID_UPLOAD",     "category": "file_format", "requirements": [], "case": "binary content"},
+    {"packet": "rep-02-quiz-summary", "inline": "score = int(input())\nprint(score)\n", "route": "MANUAL_REVIEW", "reason": "EVALUATOR_ERROR", "category": "uncertain", "requirements": [], "case": "service failure: no recorded result for this file"},
+    {"packet": null,                  "inline": "print('hello')\n",               "route": "MANUAL_REVIEW", "reason": "TEST_SUITE_MISSING", "category": "uncertain",   "requirements": [], "case": "assignment has no test suite"}
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "schema": "assignment-config/1.0",
+  "title": "REP-02 Quiz Score Summary",
+  "language": "python3",
+  "threshold": "all",
+  "min_comments": 3,
+  "outcomes": [
+    {"id": "LO-REP-1", "text": "Control a loop with a sentinel value"},
+    {"id": "LO-REP-2", "text": "Validate input and update an accumulator only for accepted values"},
+    {"id": "LO-REP-3", "text": "Apply an inclusive boundary in a selection"},
+    {"id": "LO-REP-4", "text": "Compute an average with true division and guard against division by zero"},
+    {"id": "LO-REP-5", "text": "Use counters and accumulators instead of collections"}
+  ],
+  "requirements": [
+    {"id": "REP-R1", "text": "Read one integer per line until the first -1. Ignore any later input.", "outcomes": ["LO-REP-1"]},
+    {"id": "REP-R2", "text": "Accept scores 0-100 inclusive. For any other value except -1, print Invalid score and continue; do not count or total it.", "outcomes": ["LO-REP-2"]},
+    {"id": "REP-R3", "text": "Maintain the number and sum of valid scores. Scores at least 60 pass; scores below 60 fail.", "outcomes": ["LO-REP-3"]},
+    {"id": "REP-R4", "text": "After -1, print Valid scores: N, Passed: P, and Failed: F on separate lines, in that order.", "outcomes": ["LO-REP-1"]},
+    {"id": "REP-R5", "text": "If N > 0, print Average: A with A shown to two decimals. Otherwise print No valid scores. Never divide by zero.", "outcomes": ["LO-REP-4"]},
+    {"id": "REP-R6", "text": "Use a loop and if/else decisions. Use counters and an accumulator, not lists, tuples, dictionaries, or sum() over a collection.", "outcomes": ["LO-REP-5"]}
+  ],
+  "tests": [
+    {"id": "T1", "requirement": "REP-R2", "visible": true,  "stdin": "80\n110\n40\n-1\n", "expected": "Invalid score\nValid scores: 2\nPassed: 1\nFailed: 1\nAverage: 60.00"},
+    {"id": "T2", "requirement": "REP-R2", "visible": false, "stdin": "-5\n101\n70\n-1\n", "expected": "Invalid score\nInvalid score\nValid scores: 1\nPassed: 1\nFailed: 0\nAverage: 70.00"},
+    {"id": "T3", "requirement": "REP-R3", "visible": false, "stdin": "60\n59\n-1\n", "expected": "Valid scores: 2\nPassed: 1\nFailed: 1\nAverage: 59.50"},
+    {"id": "T4", "requirement": "REP-R5", "visible": false, "stdin": "50\n51\n-1\n", "expected": "Valid scores: 2\nPassed: 0\nFailed: 2\nAverage: 50.50"},
+    {"id": "T5", "requirement": "REP-R5", "visible": false, "stdin": "-1\n", "expected": "Valid scores: 0\nPassed: 0\nFailed: 0\nNo valid scores"},
+    {"id": "T6", "requirement": "REP-R1", "visible": false, "stdin": "100\n-1\n50\n", "expected": "Valid scores: 1\nPassed: 1\nFailed: 0\nAverage: 100.00"},
+    {"id": "T7", "requirement": "REP-R2", "visible": false, "stdin": "0\n100\n-1\n", "expected": "Valid scores: 2\nPassed: 1\nFailed: 1\nAverage: 50.00"}
+  ],
+  "static_rules": [
+    {"id": "S1", "requirement": "REP-R6", "visible": true, "forbid": ["list", "dict", "set", "tuple_call", "comprehension", "call:sum", "call:sorted"],
+     "message": "Use counters and an accumulator, not a collection or sum()."}
+  ],
+  "hints": {
+    "REP-R2": ["Should a rejected score change the number of valid scores?",
+               "Trace count and total before and after reading 110; compare where each is updated.",
+               "The kind of change needed: one counter is updated for every input instead of only in the branch for accepted scores."],
+    "REP-R3": ["Which group contains the stated passing boundary?",
+               "Substitute exactly 60 into the pass condition and predict which counter changes.",
+               "The kind of change needed: the boundary value itself is left out of the passing group but should be included."],
+    "REP-R5": ["Can a mean be a non-whole number?",
+               "Compare the stored average for scores 50 and 51 with the hand-computed value; inspect the division operator.",
+               "The kind of change needed: the division used throws away the fractional part, but the average needs it."],
+    "REP-R6": ["What does the problem statement say about storing the scores?",
+               "Which values does your program keep after a score has been processed, and are all of them needed?",
+               "The kind of change needed: keep running totals as each score arrives instead of keeping the scores themselves."]
+  },
+  "policy": {"max_tier": 3}
+}

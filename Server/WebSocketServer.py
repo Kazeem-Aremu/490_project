@@ -31,8 +31,13 @@ WS_PORT = 8343
 ## requests whose USERID must be the signed-in user's
 USER_SCOPED_POSTS = {"startAIConversation", "sendAIMessage", "createSubmission", "enrollStudent", "unenrollStudent", "createCourse",
                      "createAssignment", "assignmentFile", "assignmentProgress",
-                     "updateSession", "recordAnswer"}   # WS4 session state (session-state-progress)
+                     "updateSession", "recordAnswer",   # WS4 session state (session-state-progress)
+                     "pathbSettings", "pathbReview", "pathbComment", "pathbOverride",   # instructor controls
+                     "pathbTerminate", "pathbReopen", "pathbExport"}
 USER_SCOPED_GETS = {"StudentList", "sessionInfo"}
+## evaluator-side requests: only the evaluator (TCP 8342, on the server's own machine) may send
+## results. A browser could otherwise write a PASS for any submission.
+TCP_ONLY = {"routeSubmission", "submitEvaluation"}
 
 
 class WebSocketBridge:
@@ -64,6 +69,8 @@ class WebSocketBridge:
         user = session.get("user")
         if user is None:
             return self.server.error("401", "Sign in first (send a login request with your session token)")
+        if info in TCP_ONLY:
+            return self.server.error("403", f"{info} is only available to the evaluator, not the browser")
 
         if (method == "POST" and info in USER_SCOPED_POSTS) or (method == "GET" and info in USER_SCOPED_GETS):
             params = message.get("PARAMS")

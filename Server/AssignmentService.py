@@ -19,10 +19,18 @@ hint ladder from the Docs/Test packets) are PRIVATE:
     "<COURSEID>/private/<ASSIGNMENTID>/<time>-instructions-<file>" (+ ".txt"), found from the
     assignment's id. Nothing about them is in the rows students can read;
   * the AI only gets their text in the private Path B check (PathB.py), never in the student's chat.
+
+ASSIGNMENT CONFIG (the fourth, optional file: config.json, assignment-config/1.0, see
+Evaluator/assignment_config.py and Datasets/*/config.json) is PRIVATE in the same way. It holds the
+test suite (with hidden expected outputs), the requirement / learning-outcome map, the instructor's
+hint ladder and the Path B policy. It is stored at "<COURSEID>/private/<ASSIGNMENTID>/<time>-config.json".
+Without it, uploads go to MANUAL_REVIEW (no test suite), as the router contract says.
 """
+import paths  # noqa: F401  (Evaluator/ on the import path)
 import base64
 import binascii
 import io
+import json
 import threading
 import time
 import traceback
@@ -33,6 +41,7 @@ from DataBaseHandler import (
     COURSE_TEACHER_ID, ENROLL_COURSE_ID,
 )
 from SubmissionService import safe_name
+from assignment_config import validate_config
 
 BUCKET = "assignments"
 MAX_FILE_BYTES = 10 * 1024 * 1024       # per file, after base64 decoding
@@ -41,7 +50,9 @@ MAX_TEXT_CHARS = 15_000                 # per file, what the AI tutor is given
 SIGNED_LINK_SECONDS = 300
 KINDS = {"assignment": ASSIGNMENT_RESOURCE_LINK, "rubric": ASSIGNMENT_RUBRIK}  # students may open these
 PRIVATE_KIND = "instructions"                                                      # teacher only
-ALL_KINDS = (*KINDS, PRIVATE_KIND)
+CONFIG_KIND = "config"                                                             # teacher only, JSON
+ALL_KINDS = (*KINDS, PRIVATE_KIND, CONFIG_KIND)
+MAX_CONFIG_BYTES = 512 * 1024
 CONTENT_TYPES = {
     ".pdf": "application/pdf",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -93,6 +104,8 @@ class AssignmentService:
         self._bucket_lock = threading.Lock()
         self._text_cache = {}  # storage path -> extracted text (or None)
         self._private_cache = {}  # assignment id -> instructions storage path (or None)
+        self._config_cache = {}   # assignment id -> parsed assignment config (or None)
+        self._settings_cache = {} # assignment id -> instructor's Path B settings (dict, {} = none saved)
 
     def _storage(self):
         with self._bucket_lock:
@@ -132,7 +145,9 @@ class AssignmentService:
             if not isinstance(f, dict):
                 return err("400", f"FILES.{kind} must be an object with NAME and DATA")
             name = str(f.get("NAME") or "")
-            ext = extension(name)
+            ext = ".json" if kind == CONFIG_KIND else extension(name)
+            if kind == CONFIG_KIND and not name.lower().endswith(".json"):
+                return err("400", "The assignment config must be a .json file")
             if ext is None:
                 return err("400", f"{name or 'The ' + kind + ' file'} must be a PDF or DOCX")
             try:
@@ -141,8 +156,16 @@ class AssignmentService:
                 return err("400", f"{name} could not be decoded")
             if not data:
                 return err("400", f"{name} is empty")
-            if len(data) > MAX_FILE_BYTES:
-                return err("400", f"{name} is larger than {MAX_FILE_BYTES // (1024 * 1024)} MB")
+            if len(data) > (MAX_CONFIG_BYTES if kind == CONFIG_KIND else MAX_FILE_BYTES):
+                return err("400", f"{name} is too large")
+            if kind == CONFIG_KIND:
+                try:
+                    cfg = json.loads(data.decode("utf-8-sig"))
+                except (UnicodeDecodeError, ValueError) as e:
+                    return err("400", f"{name} is not valid JSON: {e}")
+                problems = validate_config(cfg)
+                if problems:
+                    return err("400", f"{name} is not a valid assignment config: " + "; ".join(problems[:8]))
             uploads.append((kind, name, ext, data))
 
         links, stored, notext, row = {}, [], [], None
@@ -161,7 +184,7 @@ class AssignmentService:
                 self._text_cache[path] = text
 
             for kind, name, ext, data in uploads:
-                if kind == PRIVATE_KIND:
+                if kind in (PRIVATE_KIND, CONFIG_KIND):
                     continue  # stored under the assignment's id, once the row exists
                 path = f"{course_id}/{int(time.time() * 1000)}-{kind}-{safe_name(name)}"
                 put(path, kind, ext, data)
@@ -184,12 +207,19 @@ class AssignmentService:
                             f"{int(time.time() * 1000)}-instructions-{safe_name(name)}")
                     put(path, kind, ext, data)
                     self._private_cache[row[ASSIGNMENT_ID]] = path
+                elif kind == CONFIG_KIND:
+                    path = (f"{self._private_dir(course_id, row[ASSIGNMENT_ID])}/"
+                            f"{int(time.time() * 1000)}-config.json")
+                    bucket.upload(path, data, {"content-type": "application/json"})
+                    stored.append(path)
+                    self._config_cache[row[ASSIGNMENT_ID]] = json.loads(data.decode("utf-8-sig"))
         except Exception as e:
             traceback.print_exc()
             if row is not None:  # the private file failed after the row was saved: undo the row too
                 try:
                     self.db.supabase.table(ASSIGNMENT).delete().eq(ASSIGNMENT_ID, row[ASSIGNMENT_ID]).execute()
                     self._private_cache.pop(row[ASSIGNMENT_ID], None)
+                    self._config_cache.pop(row[ASSIGNMENT_ID], None)
                 except Exception:
                     traceback.print_exc()
             if stored:  # don't leave orphaned files behind
@@ -206,13 +236,14 @@ class AssignmentService:
             "HASFILE": ASSIGNMENT_RESOURCE_LINK in links,
             "HASRUBRIC": ASSIGNMENT_RUBRIK in links,
             "HASINSTRUCTIONS": any(kind == PRIVATE_KIND for kind, _, _, _ in uploads),
+            "HASCONFIG": any(kind == CONFIG_KIND for kind, _, _, _ in uploads),
             # files whose text couldn't be read (e.g. scanned PDFs): the AI won't see them
             "NOTEXT": notext,
         })
 
     # ------------------------------------------------------------- view a file
     def file_link(self, user_id, assignment_id, kind):
-        if kind not in ALL_KINDS:
+        if kind not in (*KINDS, PRIVATE_KIND):
             return err("400", "KIND must be 'assignment', 'rubric' or 'instructions'")
         db = self.db
         assignment = db.one(db.getAssignment(assignment_id))
@@ -253,21 +284,81 @@ class AssignmentService:
             folder = self._private_dir(assignment[ASSIGNMENT_COURSE_ID], aid)
             try:
                 names = [f["name"] for f in self._storage().list(folder, {"limit": 100})
-                         if f.get("name") and not f["name"].endswith(".txt")]
+                         if "-instructions-" in str(f.get("name")) and not f["name"].endswith(".txt")]
             except Exception as e:
                 print(f"Could not list {folder}: {e}")
                 return None  # not cached: try again next time
             self._private_cache[aid] = f"{folder}/{max(names)}" if names else None  # names start with the time
         return self._private_cache[aid]
 
-    def with_instructions(self, course_id):
-        """Ids of the course's assignments that have instructor instructions (teacher dashboard)."""
+    def with_instructions_or_private(self, course_id):
+        """Ids of the course's assignments that have any private file (instructions or config)."""
         try:
             entries = self._storage().list(f"{course_id}/private", {"limit": 1000})
         except Exception as e:
             print(f"Could not list {course_id}/private: {e}")
             return set()
         return {int(f["name"]) for f in entries if str(f.get("name", "")).isdigit()}
+
+    def with_instructions(self, course_id):
+        """Ids of the course's assignments that have instructor instructions (teacher dashboard)."""
+        return {aid for aid in self.with_instructions_or_private(course_id)
+                if self._instructions_path({ASSIGNMENT_ID: aid, ASSIGNMENT_COURSE_ID: course_id})}
+
+    def config(self, assignment):
+        """The assignment's config (assignment-config/1.0) as a dict, or None. Teacher/server only."""
+        aid = assignment[ASSIGNMENT_ID]
+        if aid not in self._config_cache:
+            folder = self._private_dir(assignment[ASSIGNMENT_COURSE_ID], aid)
+            try:
+                names = [f["name"] for f in self._storage().list(folder, {"limit": 100})
+                         if str(f.get("name", "")).endswith("-config.json")]
+                cfg = json.loads(self._storage().download(f"{folder}/{max(names)}").decode("utf-8-sig")) if names else None
+            except Exception as e:
+                print(f"Could not read the config for assignment {aid}: {e}")
+                return None  # not cached: try again next time
+            self._config_cache[aid] = cfg
+        return self._config_cache[aid]
+
+    # ------------------------------------------------- Path B settings (Step 4)
+    SETTINGS_SUFFIX = "-pathb-settings.json"
+
+    def settings(self, assignment):
+        """The instructor's saved Path B settings ({} if none), stored next to the config as
+        <course>/private/<assignment>/<time>-pathb-settings.json. They override the config's policy
+        block without changing the config (so the assignment version and test suite stay the same)."""
+        aid = assignment[ASSIGNMENT_ID]
+        if aid not in self._settings_cache:
+            folder = self._private_dir(assignment[ASSIGNMENT_COURSE_ID], aid)
+            try:
+                names = [f["name"] for f in self._storage().list(folder, {"limit": 100})
+                         if str(f.get("name", "")).endswith(self.SETTINGS_SUFFIX)]
+                saved = json.loads(self._storage().download(f"{folder}/{max(names)}").decode("utf-8-sig")) if names else {}
+            except Exception as e:
+                print(f"Could not read the Path B settings for assignment {aid}: {e}")
+                return {}  # not cached: try again next time
+            self._settings_cache[aid] = saved if isinstance(saved, dict) else {}
+        return self._settings_cache[aid]
+
+    def save_settings(self, assignment, settings):
+        """Writes a new settings file (earlier ones are kept as history). Raises on a storage error."""
+        aid = assignment[ASSIGNMENT_ID]
+        path = (f"{self._private_dir(assignment[ASSIGNMENT_COURSE_ID], aid)}/"
+                f"{time.strftime('%Y%m%d%H%M%S')}-{int(time.time() * 1000) % 1000:03d}{self.SETTINGS_SUFFIX}")
+        self._storage().upload(path, json.dumps(settings).encode("utf-8"), {"content-type": "application/json"})
+        self._settings_cache[aid] = dict(settings)
+
+    def with_configs(self, course_id):
+        """Ids of the course's assignments that have a config (test suite)."""
+        out = set()
+        for aid in self.with_instructions_or_private(course_id):
+            folder = f"{course_id}/private/{aid}"
+            try:
+                if any(str(f.get("name", "")).endswith("-config.json") for f in self._storage().list(folder, {"limit": 100})):
+                    out.add(aid)
+            except Exception as e:
+                print(f"Could not list {folder}: {e}")
+        return out
 
     def instructions_text(self, assignment):
         """Text of the instructor instructions, for the PRIVATE Path B check only; None if there are none."""

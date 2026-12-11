@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1010" viewBox="0 0 1200 1010" font-family="Inter, 'Segoe UI', Arial, sans-serif">
+<title>Server architecture (simplified)</title>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#4a5568"/></marker><marker id="ahy" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c4930f"/></marker><marker id="ahw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9aa7bb"/></marker></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="60" y="52" font-size="34" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">Server architecture (simplified)</tspan></text>
+<rect x="60" y="90" width="460" height="100" rx="12" fill="#f1f4f8" stroke="#5b6b80" stroke-width="2.5"/>
+<text x="290.0" y="128" font-size="23" font-weight="700" fill="#1b2433" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">Student portal (browser)</tspan></text>
+<text x="290.0" y="160" font-size="19" font-weight="400" fill="#3d4a5c" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">React + TypeScript · dashboards · chat</tspan></text>
+<rect x="680" y="90" width="460" height="100" rx="12" fill="#f1f4f8" stroke="#5b6b80" stroke-width="2.5"/>
+<text x="910.0" y="128" font-size="23" font-weight="700" fill="#1b2433" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">Test clients · Team 1 evaluator</tspan></text>
+<text x="910.0" y="160" font-size="19" font-weight="400" fill="#3d4a5c" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">e2eTest.py, driver.py · evaluator (planned)</tspan></text>
+<rect x="60" y="255" width="460" height="110" rx="12" fill="#eef5ff" stroke="#2f6fdb" stroke-width="2.5"/>
+<text x="290.0" y="293" font-size="23" font-weight="700" fill="#1b2433" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">WebSocketServer.py</tspan></text>
+<text x="290.0" y="325" font-size="19" font-weight="400" fill="#3d4a5c" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">port 8343 · checks sign-in</tspan></text>
+<text x="290.0" y="351" font-size="19" font-weight="400" fill="#3d4a5c" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">fills in the user's ID</tspan></text>
+<rect x="680" y="255" width="460" height="110" rx="12" fill="#eef5ff" stroke="#2f6fdb" stroke-width="2.5"/>
+<text x="910.0" y="293" font-size="23" font-weight="700" fill="#1b2433" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">SocketServer.py</tspan></text>
+<text x="910.0" y="325" font-size="19" font-weight="400" fill="#3d4a5c" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">port 8342 · routes GET / POST</tspan></text>
+<text x="910.0" y="351" font-size="19" font-weight="400" fill="#3d4a5c" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">one request handler for both ports</tspan></text>
+<polyline points="290,190 290,253" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)" marker-start="url(#ah)"/>
+<text x="305" y="228" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="start" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">WebSocket</tspan></text>
+<polyline points="910,190 910,253" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)" marker-start="url(#ah)"/>
+<text x="925" y="228" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="start" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">TCP</tspan></text>
+<polyline points="520,310 678,310" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<text x="599" y="298" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="middle" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">requests</tspan></text>
+<polyline points="910,365 910,405" fill="none" stroke="#4a5568" stroke-width="2.5"/>
+<polyline points="185,405 1015,405" fill="none" stroke="#4a5568" stroke-width="2.5"/>
+<polyline points="185,405 185,438" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<rect x="60" y="440" width="250" height="140" rx="12" fill="#f5f9ff" stroke="#5a8fe0" stroke-width="2.5"/>
+<text x="185.0" y="478" font-size="22" font-weight="700" fill="#1b2433" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">Course services</tspan></text>
+<text x="185.0" y="510" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">Teacher · Assignment ·</tspan></text>
+<text x="185.0" y="536" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">Submission services</tspan></text>
+<text x="185.0" y="562" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">classes, files, uploads</tspan></text>
+<polyline points="462,405 462,438" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<rect x="337" y="440" width="250" height="140" rx="12" fill="#f5f9ff" stroke="#5a8fe0" stroke-width="2.5"/>
+<text x="462.0" y="478" font-size="22" font-weight="700" fill="#1b2433" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">EvaluationService</tspan></text>
+<text x="462.0" y="510" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">checks every upload</tspan></text>
+<text x="462.0" y="536" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">PASS / FAIL /</tspan></text>
+<text x="462.0" y="562" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">MANUAL_REVIEW</tspan></text>
+<polyline points="738,405 738,438" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<rect x="613" y="440" width="250" height="140" rx="12" fill="#f6f1ff" stroke="#8b45e6" stroke-width="2.5"/>
+<text x="738.0" y="478" font-size="22" font-weight="700" fill="#1b2433" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">AIService</tspan></text>
+<text x="738.0" y="510" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">the AI tutor chat</tspan></text>
+<text x="738.0" y="536" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">Path A: questions</tspan></text>
+<text x="738.0" y="562" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">Path B: hints, 3 levels</tspan></text>
+<polyline points="1015,405 1015,438" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<rect x="890" y="440" width="250" height="140" rx="12" fill="#f5f9ff" stroke="#5a8fe0" stroke-width="2.5"/>
+<text x="1015.0" y="478" font-size="22" font-weight="700" fill="#1b2433" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">PathBInstructor</tspan></text>
+<text x="1015.0" y="510" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">teacher controls:</tspan></text>
+<text x="1015.0" y="536" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">review · override</tspan></text>
+<text x="1015.0" y="562" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">close · export</tspan></text>
+<text x="940" y="395" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="start" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">calls</tspan></text>
+<rect x="60" y="650" width="250" height="140" rx="12" fill="#e9f9f1" stroke="#16976b" stroke-width="2.5"/>
+<text x="185.0" y="688" font-size="22" font-weight="700" fill="#1b2433" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">DataBaseHandler</tspan></text>
+<text x="185.0" y="720" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">reads and writes</tspan></text>
+<text x="185.0" y="746" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">all tables · used by</tspan></text>
+<text x="185.0" y="772" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">every service</tspan></text>
+<rect x="337" y="650" width="250" height="140" rx="12" fill="#e8f7f7" stroke="#0e8a8a" stroke-width="2.5"/>
+<text x="462.0" y="688" font-size="22" font-weight="700" fill="#1b2433" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">Evaluator + Router</tspan></text>
+<text x="462.0" y="720" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">static checks + replayed</tspan></text>
+<text x="462.0" y="746" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">test results</tspan></text>
+<text x="462.0" y="772" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">no student code runs</tspan></text>
+<rect x="613" y="650" width="250" height="140" rx="12" fill="#fbf8ff" stroke="#b48af0" stroke-width="2.5"/>
+<text x="738.0" y="688" font-size="22" font-weight="700" fill="#1b2433" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">Path B modules</tspan></text>
+<text x="738.0" y="720" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">intake · hint ladder</tspan></text>
+<text x="738.0" y="746" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">hint validator</tspan></text>
+<text x="738.0" y="772" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">answer scorer</tspan></text>
+<polyline points="185,580 185,648" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<polyline points="462,580 462,648" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<polyline points="738,580 738,648" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<rect x="60" y="860" width="500" height="100" rx="12" fill="#fff5eb" stroke="#e2661c" stroke-width="2.5"/>
+<text x="310.0" y="898" font-size="23" font-weight="700" fill="#1b2433" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">Supabase</tspan></text>
+<text x="310.0" y="930" font-size="19" font-weight="400" fill="#3d4a5c" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">sign-in · Postgres tables · file storage</tspan></text>
+<rect x="613" y="860" width="527" height="100" rx="12" fill="#fff5eb" stroke="#e2661c" stroke-width="2.5"/>
+<text x="876.5" y="898" font-size="23" font-weight="700" fill="#1b2433" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">Anthropic Claude API</tspan></text>
+<text x="876.5" y="930" font-size="19" font-weight="400" fill="#3d4a5c" text-anchor="middle"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">claude-sonnet-5-5 · tutor replies and checks</tspan></text>
+<polyline points="185,790 185,858" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<text x="200" y="830" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="start" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">supabase-py</tspan></text>
+<polyline points="738,790 738,858" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<text x="753" y="830" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="start" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">Anthropic SDK</tspan></text>
+<polyline points="60,330 34,330 34,910 58,910" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<text x="24" y="620" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="middle" font-style="italic" transform="rotate(-90 24 620)"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">verify sign-in</tspan></text>
+<text x="60" y="995" font-size="17" font-weight="400" fill="#5b6577" text-anchor="start" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">Secret keys stay in Server/.env on the server; the browser only has Supabase's publishable key.</tspan></text>
+</svg>

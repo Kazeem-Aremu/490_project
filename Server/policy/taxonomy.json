@@ -1,0 +1,24 @@
+{
+  "taxonomy": "pathb-failure-taxonomy",
+  "version": "1.0",
+  "approved": "pending sponsor/instructor approval (draft 2026-12-09)",
+  "note": "Primary failure categories (guide P2-FR-03). Assigned deterministically by Server/Classifier.py from the evaluation record; the AI never assigns them. 'student' is the plain-words text the student sees in the Level 0 evidence panel.",
+  "categories": [
+    {"id": "file_format",    "rule": "route REJECTED (empty, binary or unreadable upload)",
+     "student": "The file couldn't be accepted. Upload a plain-text Python file."},
+    {"id": "syntax_compile", "rule": "compile_status SYNTAX_ERROR (ast.parse rejected the program)",
+     "student": "Python can't read the program, so none of the tests could run."},
+    {"id": "runtime",        "rule": "error_status RUNTIME_EXCEPTION, TIMEOUT or MEMORY_LIMIT on at least one test",
+     "student": "The program stops with an error while it runs on at least one test."},
+    {"id": "logical_test",   "rule": "FAIL with at least one I/O test whose output differs (no runtime error)",
+     "student": "The program runs, but some of its output isn't what the assignment asks for."},
+    {"id": "requirement",    "rule": "FAIL where only static requirement rules fail (e.g. a forbidden construct)",
+     "student": "The program's output is right, but it breaks a rule in the problem statement."},
+    {"id": "quality_style",  "rule": "PASS with warnings (e.g. MISSING_COMMENTS)",
+     "student": "The program meets the requirements; there is a style or documentation note."},
+    {"id": "security",       "rule": "error_status PROHIBITED_ACTION (an import or call the assignment doesn't allow)",
+     "student": "The program uses something the assignment doesn't allow, so your instructor will review it."},
+    {"id": "uncertain",      "rule": "MANUAL_REVIEW for any other reason (no test suite, no recorded result, evaluator error), or contradictory evidence",
+     "student": "The automatic checks couldn't decide, so your instructor will review this version."}
+  ]
+}

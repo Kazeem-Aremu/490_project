@@ -280,6 +280,8 @@ How the submission file is read:
 | Conversation has used ≥ 50,000 tokens | `429 "This conversation has reached its limit"` |
 | Model call failed / empty reply | `502` (nothing is saved; safe to retry) |
 
+In an active Path B conversation, when the tutor's last message asked a question, the server first scores `TEXT` with a private call (`Server/AnswerScorer.py`, rubric 0–2) and logs a `question_answered` event. The reply is unchanged in shape: the score only steers the tutor's next message and is never returned to the student. A failed scoring call doesn't fail the request (the answer is left unscored).
+
 #### Tutor behaviour
 
 The system prompt (`TUTOR_RULES` + the assignment `Description`) tells the model to:
@@ -305,20 +307,39 @@ On the first turn it looks for errors in the submission and points to where to l
 - Requests for the same conversation are serialized with a per-submission lock. Two simultaneous `startAIConversation` calls therefore create only one conversation, and simultaneous messages cannot overwrite each other's history.
 - The full history is resent to the model on every message, so each message costs more tokens than the last. The 50,000-token cap is what bounds this.
 
+#### Path fields in `startAIConversation` / `sendAIMessage` replies
+
+`PATH` (`A`, `B`, `MANUAL`, or `TUTOR` when the file couldn't be read), `STATUS`, `TIER`, `MAXTIER`, `VERSION`, `FIXED`, `TESTS: {PASSED, TOTAL}` and `EVIDENCE`, the Level 0 evidence the student may see (`PathB.evidence`):
+
+```json
+"EVIDENCE": {"CATEGORY": "logical_test", "WHAT": "The program runs, but some of its output isn't what the assignment asks for.",
+  "PASSED": 4, "TOTAL": 8, "REQUIREMENT": "REP-R2", "REQUIREMENTTEXT": "Accept scores 0-100 inclusive. ...",
+  "ISSUECATEGORY": "logical_test",
+  "VISIBLE": [{"TEST_ID": "T1", "STDIN": "80\n110\n40\n-1\n", "EXPECTED": "Invalid score\n...", "OBSERVED": "Invalid score\n..."}],
+  "HIDDENFAILED": 1, "ERRORS": [], "UNCERTAIN": false, "REMAINING": 2}
+```
+Syntax errors add `"SYNTAX": {"TYPE", "MESSAGE", "LINE"}`. Hidden tests are only counted (`HIDDENFAILED`); their inputs and expected outputs are never sent.
+
 ### 5.4 POST: createSubmission (UploadSubmission)
 
 Used by the Homework Check chat box to hand a file to the AI tutor. The client sends the file **text** (at most 200,000 bytes, the same limit the tutor reads). `SubmissionService.py` then:
 
 1. checks the assignment exists (`404`) and `USERID` is enrolled in its course (`403`);
+   refuses an empty or binary file (`400`, REJECTED / INVALID_UPLOAD, not an attempt) and a file identical
+   to the student's previous version of the assignment (`409`, duplicate: it would get the same results);
 2. uploads the text to the private Storage bucket **`submissions`** at `<USERID>/<ASSIGNMENTID>/<timestamp>-<name>` (the bucket is created on first use);
-3. inserts a `Submission` row whose `Submission_link` is `https://<supabase host>/storage/v1/object/authenticated/submissions/<path>`.
+3. inserts a `Submission` row whose `Submission_link` is `https://<supabase host>/storage/v1/object/authenticated/submissions/<path>`;
+4. **evaluates it deterministically** (`EvaluationService` → `Evaluator/mock_evaluator.py` → `Router/router.py`; no
+   student code is run) and saves the `eval-record/1.0` on the submission's `Review_Sessions` row. The reply adds
+   `ROUTE` and `EVALUATIONID`.
 
 ```json
 {"MESSAGE": {"METHOD": "POST", "INFO": "createSubmission",
              "PARAMS": {"USERID": 20, "ASSIGNMENTID": 7, "NAME": "sum_even.py", "CODE": "def sum_even(nums): ..."}}}
 ```
 ```json
-{"Response Code": "200", "MESSAGE": {"SUBMISSIONID": 12, "ASSIGNMENTID": 7, "NAME": "sum_even.py"}}
+{"Response Code": "200", "MESSAGE": {"SUBMISSIONID": 12, "ASSIGNMENTID": 7, "NAME": "sum_even.py",
+                                      "ROUTE": "FAIL", "EVALUATIONID": "ev-12-3b1f0c9a2e4d-60ebd"}}
 ```
 
 Then call `startAIConversation` with that `SUBMISSIONID`. Because the link is on the Supabase host, `make_submission_fetcher` reads it, sending the service key **only** to that host.
@@ -353,24 +374,26 @@ Used by the portal's teacher dashboard (`TeacherService.py`). Each one checks th
 
 ### 5.6 Assignment files: createAssignment, assignmentFile
 
-`AssignmentService.py`. A teacher who owns `COURSEID` creates an assignment with a `DESCRIPTION` (1 to 4000 characters) and, optionally, an assignment sheet (problem statement), a rubric and **instructor instructions** (private). Each file is a **PDF or DOCX** of up to 10 MB, sent base64 encoded. (The WebSocket accepts messages up to 32 MB for this.)
+`AssignmentService.py`. A teacher who owns `COURSEID` creates an assignment with a `DESCRIPTION` (1 to 4000 characters) and, optionally, an assignment sheet (problem statement), a rubric, **instructor instructions** (private) and an **assignment config** (`config`, private). Each document is a **PDF or DOCX** of up to 10 MB, sent base64 encoded. The config is a `.json` file (up to 512 KB) in the `assignment-config/1.0` format (`Evaluator/assignment_config.py`, examples in `Datasets/*/config.json`); an invalid config is refused with `400` and the list of problems. (The WebSocket accepts messages up to 32 MB for this.)
 
 ```json
 {"MESSAGE": {"METHOD": "POST", "INFO": "createAssignment",
              "PARAMS": {"USERID": 30, "COURSEID": 9, "DESCRIPTION": "Homework 2: Loops",
                         "FILES": {"assignment": {"NAME": "hw2.pdf", "DATA": "<base64>"},
                                   "rubric":     {"NAME": "rubric.docx", "DATA": "<base64>"},
-                                  "instructions": {"NAME": "instructor.docx", "DATA": "<base64>"}}}}}
+                                  "instructions": {"NAME": "instructor.docx", "DATA": "<base64>"},
+                                  "config": {"NAME": "config.json", "DATA": "<base64>"}}}}}
 ```
 ```json
 {"Response Code": "200", "MESSAGE": {"ASSIGNMENTID": 12, "COURSEID": 9, "DESCRIPTION": "Homework 2: Loops",
-                                      "HASFILE": true, "HASRUBRIC": true, "HASINSTRUCTIONS": true, "NOTEXT": []}}
+                                      "HASFILE": true, "HASRUBRIC": true, "HASINSTRUCTIONS": true, "HASCONFIG": true, "NOTEXT": []}}
 ```
 
 - Files go to the private Storage bucket **`assignments`** at `<COURSEID>/<timestamp>-<kind>-<name>`. The bucket is created on first use. Their links are saved in `resource_link` and `rubrik_link` (`""` when no file was sent).
 - The text is extracted with `pypdf` / `python-docx` and saved next to the file as `<path>.txt`. `NOTEXT` lists the files with no readable text, such as scanned PDFs.
 - **Instructor instructions** have no column in `ASSIGNMENT`. They are stored at `<COURSEID>/private/<ASSIGNMENTID>/<timestamp>-instructions-<name>` (+ `.txt`) after the row is inserted. If that upload fails, the row is deleted again. Nothing about them is in the rows that the GET routes return.
-- **AI tutor:** on every turn, `AIService` adds the assignment sheet text and the rubric text to the system prompt, each capped at 15,000 characters and fenced as data. The tutor uses the rubric to guide the student but is told never to give a grade. The instructor instructions are **never** in the tutor's prompt; only the private Path B check reads them (5.3).
+- **Assignment config** is stored at `<COURSEID>/private/<ASSIGNMENTID>/<timestamp>-config.json`. Only the server reads it (`AssignmentService.config`); there is no download link. Without one, uploads are routed `MANUAL_REVIEW` (`TEST_SUITE_MISSING`) and the private AI check judges them when the chat opens (Path A or Path B, `JUDGEDBY: "AI"`).
+- **AI tutor:** on every turn, `AIService` adds the assignment sheet text and the rubric text to the system prompt, each capped at 15,000 characters and fenced as data. The tutor uses the rubric to guide the student but is told never to give a grade. The instructor instructions are **never** in the tutor's prompt; only the private Path B diagnosis reads them (5.3).
 
 `assignmentFile` (`PARAMS: {"USERID", "ASSIGNMENTID", "KIND": "assignment" | "rubric" | "instructions"}`) returns `{"URL", "NAME"}`, a signed link valid for 5 minutes. Only students enrolled in the course and the course's teacher get one (`403` otherwise). `"instructions"` is for the **teacher only**: students get `403 "Only the teacher can open the instructor instructions"`. It returns `404` if that file was never uploaded.
 
@@ -389,9 +412,15 @@ Feeds the teacher's **Student Progress** tab. Only the teacher who owns `COURSEI
      "SYMPTOM": "Reading 110 makes the valid count one too high.", "CHECKEDAT": "2026-12-02T22:44:10", "BLOCKEDHINTS": 0}]}]}}
 ```
 
-There is one row per student who uploaded, taken from their latest checked version. `PATH` is `null` if no upload has been checked yet (the student hasn't opened the chat). `CONCEPT`, `SYMPTOM` and `DEFECT` describe the issue being worked on and are shown only to the teacher. `BLOCKEDHINTS` counts drafts the hint validator stopped.
+Rows also carry `CATEGORY` (the version's failure category, `Server/policy/taxonomy.json`), `ISSUECATEGORY`, `CONFIDENCE` (the AI diagnosis's 0–1, or `null` when the issue was worded from the requirement text), `UNCERTAIN` and `INCONCLUSIVE` (contradictory evidence: escalated), and `ANSWERS: {SCORED, LAST, BEST, MAX}`: the student's replies to Path B tutor questions on that version, scored 0–2 against `Server/policy/answer_rubric.json` (`LAST`/`BEST` are `null` until one is scored; teacher-only, never in student replies).
 
-### 5.8 Router and review sessions (WS4): routeSubmission, sessionInfo, updateSession, recordAnswer
+There is one row per student who uploaded, taken from their latest checked version. `PATH` is `null` if no upload has been checked yet (the student hasn't opened the chat), and `MANUAL` when it needs the teacher (`REASON` says why, e.g. `PROHIBITED_ACTION`, `EVALUATOR_ERROR`, an `INTAKE_*` refusal, or `TEST_SUITE_MISSING` when the AI check failed). `JUDGEDBY: "AI"` marks a version whose path the AI check decided because there were no test results (no `TESTS` then). `TESTS` is `{"PASSED", "TOTAL"}` from the evaluation record and `REQUIREMENT` is the failing requirement being worked on. `CONCEPT`, `SYMPTOM` and `DEFECT` describe the issue being worked on and are shown only to the teacher. `BLOCKEDHINTS` counts drafts the hint validator stopped.
+
+### 5.8 Router and review sessions (WS4): routeSubmission, submitEvaluation, sessionInfo, updateSession, recordAnswer
+
+**Evaluator-only (TCP 8342 only).** `routeSubmission` and `submitEvaluation` are refused over the browser WebSocket with `403` (`WebSocketServer.TCP_ONLY`), so a browser can't write a result for any submission.
+
+`submitEvaluation` is how Team 1's real evaluator plugs in: `PARAMS: {"RECORD": <eval-record/1.0>}` (schema: `Docs/Contracts/eval-record-1.0.schema.json`). The server validates the record (`400` with the problems), checks the submission exists (`404`), that its assignment matches and that `source_hash` matches the stored file (`409`), and stores it on the submission's session. Sending the same `evaluation_id` again is a no-op (`DUPLICATE: true`); a different record after Path B has started for that submission is `409`. `assignment_version` must be `A<id>-<first 8 hex of the config's canonical sha256>` (`Evaluator/assignment_config.assignment_version`), or Path B re-evaluates with the mock.
 
 Merged from `session-state-progress`. These need the `Review_Sessions` table: run `Server/setup_review_sessions.sql` once in Supabase. The full field list is in `Docs/Session_State.md`.
 
@@ -411,6 +440,21 @@ The reply has the router's `route` (`PASS` / `FAIL` / `MANUAL_REVIEW` / `REJECTE
 Over the WebSocket, `USERID` is filled in from the signed-in user. `Server/check_session_state.py` checks all four against the live database over TCP, and `Server/testRouteClient.py` sends the five router scenarios.
 
 ---
+
+### 5.9 Path B instructor controls (teacher, own class)
+
+Server: `Server/PathBInstructor.py` (guide P2-FR-13). All are `POST`; over the WebSocket the server fills in `USERID`. The assignment must be in a class the caller teaches (else `403`); `STUDENTID` must be enrolled (else `404`). Every action is logged in `PathB_Events` with `actor: "teacher:<USER id>"`. Errors are `{"ERROR": text}`.
+
+| INFO | PARAMS | Reply |
+|---|---|---|
+| `pathbSettings` | `ASSIGNMENTID`, optional `SETTINGS: {max_tier 1–3, max_questions_per_level 1–10, confidence_threshold 0–1}` (empty/`null` = remove) | `{SAVED, CONFIGPOLICY, EFFECTIVE, HASCONFIG, FIELDS: [{NAME, MIN, MAX, DEFAULT, HELP, TYPE}]}`. Unknown keys or out-of-range values: `400`. Event `instructor_settings`. |
+| `pathbReview` | `ASSIGNMENTID`, `STUDENTID` | `{VERSIONS, SUBMISSIONID, SUMMARY, ISSUES, ANSWERS, BLOCKEDHINTS, TIMELINE: [{AT, TYPE, ACTOR, SUBMISSIONID, PAYLOAD}]}` |
+| `pathbComment` | `ASSIGNMENTID`, `STUDENTID`, `TEXT` (≤ 1000 chars) | The path summary, with `NOTES`. Event `instructor_comment`. |
+| `pathbOverride` | `ASSIGNMENTID`, `STUDENTID`, `TIER` (1–max), `STATUS` (`active`/`escalated`), `REASON` (required, ≥ 5 chars) | The path summary. Path B only (else `409`). Event `instructor_override` with `before`, `after`, `reason`. |
+| `pathbTerminate` / `pathbReopen` | `ASSIGNMENTID`, `STUDENTID`, optional `REASON` | The path summary (`CLOSED: true` after terminate). Already closed / not closed: `409`. Events `session_closed` / `session_reopened`. |
+| `pathbExport` | `ASSIGNMENTID` | `{JSON: {assignment, settings, versions: [{submission_id, student, evaluation, route, state, messages}], events}, CSV, FILENAME}`. Event `instructor_export`. |
+
+Comment, override and close/reopen change the student's **latest version that has a chat**; with none: `409`. The student's `startAIConversation` / `sendAIMessage` replies carry `NOTES: [{TEXT, AT}]` and `CLOSED: true`; `sendAIMessage` on a closed session returns `409 "Your instructor has closed this tutoring session."`. A new upload keeps the notes and the closure.
 
 ## 6. Using the server from a client
 

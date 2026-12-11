@@ -162,3 +162,26 @@
   .chatbox-page .results { grid-template-columns: 1fr; }
   .chatbox-page .chat { height: 300px; }
 }
+
+/* Level 0 evidence panel (what the deterministic checks found) */
+.chatbox-page .evidence { margin-bottom: 14px; }
+.chatbox-page .evidence h2 { margin-top: 0; }
+.chatbox-page .evidence h3 { font-size: 14px; margin: 12px 0 4px; }
+.chatbox-page .evidence p { margin: 4px 0; }
+.chatbox-page .evidence .detail { color: var(--muted); font-size: 13px; }
+.chatbox-page .evidence .mono,
+.chatbox-page .evidence pre { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+.chatbox-page .evidence-test { margin-top: 10px; }
+.chatbox-page .evidence-test .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.chatbox-page .evidence-test .label { font-size: 12px; font-weight: 600; }
+.chatbox-page .evidence-test pre { margin: 2px 0 0; padding: 6px 8px; font-size: 12px; white-space: pre-wrap;
+  background: rgba(0, 0, 0, 0.04); border-radius: 6px; }
+.chatbox-page .evidence .note { margin-top: 10px; padding: 8px 10px; border-left: 3px solid #b7791f;
+  background: #fffaf0; color: #5f370e; font-size: 13px; }
+
+/* Comments from the instructor / closed session (PathBInstructor) */
+.chatbox-page .instructor-notes { margin-bottom: 14px; border-left: 4px solid #2563eb; }
+.chatbox-page .instructor-notes h2 { margin-top: 0; }
+.chatbox-page .instructor-notes p { margin: 4px 0; }
+.chatbox-page .instructor-notes .when { color: #6b7280; font-size: 12px; margin-right: 6px; }
+.chatbox-page .instructor-notes .closed { font-weight: 600; color: #b91c1c; }

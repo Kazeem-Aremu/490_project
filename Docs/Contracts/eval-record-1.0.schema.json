@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "eval-record-1.0",
+  "title": "Evaluation Record eval-record/1.0 (Team 1 evaluator -> router -> Path B)",
+  "description": "One record per evaluated submission. Reference implementation and validator: Evaluator/eval_record.py. Hidden tests carry only test_id, requirement_id, kind, visible and error.",
+  "type": "object",
+  "required": ["schema_version", "evaluation_id", "submission_id", "user_ref", "assignment_id", "assignment_version",
+               "source_hash", "source_ref", "language", "compile_status", "error_status", "tests_passed", "tests_total",
+               "threshold", "failed_tests", "diagnostic_codes", "warnings", "evaluator_version", "test_suite_version",
+               "route", "reason_code", "manual_review", "created_at"],
+  "properties": {
+    "schema_version":     {"type": "string", "pattern": "^eval-record/1\\."},
+    "evaluation_id":      {"type": "string", "description": "Unique per (submission, file, test suite); repeats are idempotent"},
+    "submission_id":      {"type": "integer"},
+    "user_ref":           {"type": "string", "description": "Pseudonym (u-<16 hex>); never a name, email or database id"},
+    "assignment_id":      {"type": "integer"},
+    "assignment_version": {"type": "string", "description": "A<assignment id>-<first 8 hex of the config's sha256>"},
+    "source_hash":        {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "sha256 of the normalized source (LF line endings, no trailing spaces)"},
+    "source_ref":         {"type": "string"},
+    "language":           {"const": "python3"},
+    "compile_status":     {"enum": ["SUCCESS", "SYNTAX_ERROR", "NOT_RUN"]},
+    "compile_error":      {"type": "object", "properties": {"type": {"type": "string"}, "message": {"type": "string"}, "line": {"type": ["integer", "null"]}}},
+    "error_status":       {"enum": [null, "TIMEOUT", "MEMORY_LIMIT", "RUNTIME_EXCEPTION", "CRASH", "SANDBOX_ERROR", "PROHIBITED_ACTION"]},
+    "tests_passed":       {"type": "integer", "minimum": 0},
+    "tests_total":        {"type": "integer", "minimum": 0},
+    "threshold":          {"type": "integer", "minimum": 0},
+    "failed_tests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["test_id", "requirement_id", "kind", "visible", "error"],
+        "properties": {
+          "test_id": {"type": "string"}, "requirement_id": {"type": "string"},
+          "kind": {"enum": ["io", "static"]}, "visible": {"type": "boolean"},
+          "error": {"type": ["string", "null"]},
+          "stdin": {"type": "string"}, "expected": {"type": "string"}, "observed": {"type": "string"}, "rule": {"type": "string"}
+        },
+        "if": {"properties": {"visible": {"const": false}}},
+        "then": {"propertyNames": {"enum": ["test_id", "requirement_id", "kind", "visible", "error"]}}
+      }
+    },
+    "diagnostic_codes":   {"type": "array", "items": {"type": "string"}},
+    "warnings":           {"type": "array", "items": {"type": "string"}},
+    "evaluator_version":  {"type": "string"},
+    "test_suite_version": {"type": "string"},
+    "route":              {"enum": ["PASS", "FAIL", "MANUAL_REVIEW", "REJECTED"]},
+    "reason_code":        {"type": ["string", "null"]},
+    "manual_review":      {"type": "boolean"},
+    "created_at":         {"type": "string", "format": "date-time"}
+  }
+}

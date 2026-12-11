@@ -1,0 +1,22 @@
+{
+  "version": "answer-rubric-1.0",
+  "status": "draft: awaiting instructor approval",
+  "purpose": "Scores a student's reply to a Path B tutor question (guide P2-FR-07). The score only changes what the tutor does next; it never changes the route, the hint level or a grade.",
+  "rows": [
+    {
+      "score": 0,
+      "id": "no_reasoning",
+      "description": "Off-topic, a bare guess, 'I don't know', a restated question, or reasoning that is wrong about the issue being worked on."
+    },
+    {
+      "score": 1,
+      "id": "partial",
+      "description": "Partly locates or explains the problem: points to the right part of the behavior or the right idea, but the explanation of why it goes wrong is missing, vague or partly wrong."
+    },
+    {
+      "score": 2,
+      "id": "explains_cause",
+      "description": "Correctly explains the cause of the issue in their own words (what the program does and why that breaks the requirement), consistent with the key ideas when the instructor gave them."
+    }
+  ]
+}

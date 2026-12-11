@@ -1,9 +1,10 @@
-import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from "react";
+import { Fragment, type FormEvent, type ReactNode, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { useWebSocket } from "../contexts/ClientContextProvider";
-import { type Assignment, type FileKind, type PathInfo, fileToBase64, toAssignment } from "../api/assignments";
+import { type Assignment, type PathInfo, type UploadKind, fileToBase64, toAssignment } from "../api/assignments";
 import FileLinks from "../components/FileLinks";
+import { ExportButtons, PathBSettings, ReviewPanel } from "../components/PathBControls";
 
 // Teacher dashboard, laid out like the instructor dashboard redesign (instructor-dashboard-redesign
 // branch: UMES topbar, pill tabs, stat cards, tables) but filled with real data from the server.
@@ -18,13 +19,15 @@ type Row = Record<string, unknown>;
 type Student = { id: number; NAME: string };
 // One student's latest checked version of one assignment (server: AIService.course_progress)
 type Progress = PathInfo & { STUDENTID: number; NAME: string; UPLOADS: number; ISSUES?: number; CONCEPT?: string;
-  SYMPTOM?: string; DEFECT?: string; CHECKEDAT?: string; BLOCKEDHINTS?: number };
+  SYMPTOM?: string; DEFECT?: string; REQUIREMENT?: string; REASON?: string; CHECKEDAT?: string; BLOCKEDHINTS?: number;
+  CATEGORY?: string | null; ISSUECATEGORY?: string; CONFIDENCE?: number | null; UNCERTAIN?: boolean; INCONCLUSIVE?: boolean;
+  ANSWERS?: { SCORED: number; LAST: number | null; BEST: number | null; MAX: number } };
 type Course = { id: number; name: string; assignments: Assignment[]; roster: number[]; progress: Record<number, Progress[]> };
 type ProgressReply = { ASSIGNMENTS: { ASSIGNMENTID: number; HASINSTRUCTIONS: boolean; STUDENTS: Progress[] }[] };
 
 type Tab = "overview" | "classes" | "setup" | "progress";
 const TABS: [Tab, string][] = [["overview", "Overview"], ["classes", "Classes and Students"], ["setup", "Assignment Setup"], ["progress", "Student Progress"]];
-const KINDS: FileKind[] = ["assignment", "rubric", "instructions"];
+const KINDS: UploadKind[] = ["assignment", "rubric", "instructions", "config"];
 
 const Head = ({ title, sub }: { title: ReactNode; sub?: ReactNode }) => (
   <div className="head"><div><h1>{title}</h1>{sub != null && <p className="muted">{sub}</p>}</div></div>
@@ -38,14 +41,15 @@ function NewAssignment({ course, onCreated }: { course: Course; onCreated: (a: A
   const { request } = useWebSocket();
   const [open, setOpen] = useState(false);
   const [description, setDescription] = useState("");
-  const [files, setFiles] = useState<Partial<Record<FileKind, File>>>({});
+  const [files, setFiles] = useState<Partial<Record<UploadKind, File>>>({});
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [formKey, setFormKey] = useState(0); // remounts the file inputs to clear them
 
-  function pick(kind: FileKind, f: File | undefined) {
+  function pick(kind: UploadKind, f: File | undefined) {
     setMsg(null);
-    if (f && !/\.(pdf|docx)$/i.test(f.name)) { setMsg({ ok: false, text: `${f.name} must be a PDF or DOCX.` }); return; }
+    if (f && kind === "config" && !/\.json$/i.test(f.name)) { setMsg({ ok: false, text: `${f.name} must be a .json assignment config.` }); return; }
+    if (f && kind !== "config" && !/\.(pdf|docx)$/i.test(f.name)) { setMsg({ ok: false, text: `${f.name} must be a PDF or DOCX.` }); return; }
     if (f && f.size > MAX_FILE_MB * 1024 * 1024) { setMsg({ ok: false, text: `${f.name} is larger than ${MAX_FILE_MB} MB.` }); return; }
     setFiles((x) => ({ ...x, [kind]: f }));
   }
@@ -61,7 +65,7 @@ function NewAssignment({ course, onCreated }: { course: Course; onCreated: (a: A
         const f = files[kind];
         if (f) FILES[kind] = { NAME: f.name, DATA: await fileToBase64(f) };
       }
-      const res = await request<{ ASSIGNMENTID: number; DESCRIPTION: string; HASFILE: boolean; HASRUBRIC: boolean; HASINSTRUCTIONS: boolean; NOTEXT: string[] }>(
+      const res = await request<{ ASSIGNMENTID: number; DESCRIPTION: string; HASFILE: boolean; HASRUBRIC: boolean; HASINSTRUCTIONS: boolean; HASCONFIG: boolean; NOTEXT: string[] }>(
         { MESSAGE: { METHOD: "POST", INFO: "createAssignment", PARAMS: { COURSEID: course.id, DESCRIPTION: description.trim(), FILES } } },
         180_000);
       onCreated({ id: res.ASSIGNMENTID, courseName: course.name, description: res.DESCRIPTION, hasFile: res.HASFILE, hasRubric: res.HASRUBRIC, hasInstructions: res.HASINSTRUCTIONS });
@@ -69,7 +73,8 @@ function NewAssignment({ course, onCreated }: { course: Course; onCreated: (a: A
       setFiles({});
       setFormKey((k) => k + 1);
       setOpen(false);
-      setMsg({ ok: true, text: "Assignment created. Students in this class can see it now." + (res.NOTEXT.length
+      setMsg({ ok: true, text: "Assignment created. Students in this class can see it now." + (res.HASCONFIG ? ""
+        : " It has no test suite (config), so uploads will be sent to you for review instead of being checked automatically.") + (res.NOTEXT.length
         ? ` The text of the ${res.NOTEXT.join(" and ")} file couldn't be read (a scanned PDF?), so the AI won't see it.` : "") });
     } catch (err) {
       setMsg({ ok: false, text: `The assignment couldn't be created: ${(err as Error).message}` });
@@ -95,11 +100,19 @@ function NewAssignment({ course, onCreated }: { course: Course; onCreated: (a: A
       <input id={`rub-${course.id}`} type="file" accept={DOC_TYPES} onChange={(e) => pick("rubric", e.target.files?.[0])} />
       <label htmlFor={`ins-${course.id}`}>Instructor instructions (PDF or DOCX, optional, private)</label>
       <input id={`ins-${course.id}`} type="file" accept={DOC_TYPES} onChange={(e) => pick("instructions", e.target.files?.[0])} />
+      <label htmlFor={`cfg-${course.id}`}>Test suite and Path B setup (config.json, optional, private)</label>
+      <input id={`cfg-${course.id}`} type="file" accept=".json,application/json" onChange={(e) => pick("config", e.target.files?.[0])}
+        aria-describedby={`cfg-help-${course.id}`} />
       <p className="muted" style={{ fontSize: ".8rem", margin: "6px 0 0" }}>
         Students can open the assignment document and the rubric, and the AI tutor reads both. The instructor
         instructions (for example your reference solution, defect key and hint ladder) are private: only you
         can open them, and the AI uses them only to check submissions, never in the student's chat. The AI
         never gives a grade.</p>
+      <p className="muted" id={`cfg-help-${course.id}`} style={{ fontSize: ".8rem", margin: "6px 0 0" }}>
+        The config holds your tests (with hidden expected outputs), the requirements and learning outcomes they
+        check, and your hint ladder. Uploads are checked against it without the AI, and only failing work goes to
+        guided correction. Without a config, uploads are sent to you for review. Examples are in the
+        repository's Datasets folder.</p>
       {msg && <div className={"note " + (msg.ok ? "ok" : "bad")} role="status">{msg.text}</div>}
       <div className="row" style={{ marginTop: 10 }}>
         <button className="btn" type="submit" disabled={!description.trim() || saving}>{saving ? "Uploading…" : "Create assignment"}</button>
@@ -121,6 +134,8 @@ export default function TeacherDashboard() {
   const [newName, setNewName] = useState("");
   const [creating, setCreating] = useState(false);
   const [createMsg, setCreateMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState<number | null>(null); // assignment id (Path B settings)
+  const [reviewOpen, setReviewOpen] = useState<string | null>(null);     // "<assignment>:<student>" (Review panel)
   const [params, setParams] = useSearchParams();
   const tab: Tab = TABS.some(([t]) => t === params.get("tab")) ? params.get("tab") as Tab : "overview";
   const go = (t: Tab) => setParams(t === "overview" ? {} : { tab: t }, { replace: true });
@@ -362,16 +377,19 @@ export default function TeacherDashboard() {
           <h3>{c.name}</h3>
           {c.assignments.length ? (
             <div className="scroll"><table>
-              <thead><tr><th>Assignment</th><th>Problem statement</th><th>Rubric</th><th>Instructions</th><th></th></tr></thead>
-              <tbody>{c.assignments.map((a) => (
-                <tr key={a.id}>
+              <thead><tr><th>Assignment</th><th>Problem statement</th><th>Rubric</th><th>Instructions</th><th></th><th>Path B</th></tr></thead>
+              <tbody>{c.assignments.map((a) => (<Fragment key={a.id}>
+                <tr>
                   <td>{a.description || `Assignment ${a.id}`}</td>
                   <td>{a.hasFile ? <span className="pill p-ok">uploaded</span> : <span className="pill p-mute">none</span>}</td>
                   <td>{a.hasRubric ? <span className="pill p-ok">uploaded</span> : <span className="pill p-mute">none</span>}</td>
                   <td>{a.hasInstructions ? <span className="pill p-info">private</span> : <span className="pill p-mute">none</span>}</td>
                   <td><FileLinks a={a} /></td>
+                  <td><button className="btn sec sm" aria-expanded={settingsOpen === a.id}
+                    onClick={() => setSettingsOpen(settingsOpen === a.id ? null : a.id)}>{settingsOpen === a.id ? "Hide settings" : "Settings"}</button></td>
                 </tr>
-              ))}</tbody>
+                {settingsOpen === a.id && <tr><td colSpan={6}><PathBSettings assignmentId={a.id} /></td></tr>}
+              </Fragment>))}</tbody>
             </table></div>
           ) : <p className="muted">No assignments yet.</p>}
           <NewAssignment course={c} onCreated={(a) =>
@@ -387,10 +405,11 @@ export default function TeacherDashboard() {
       if (p.PATH === "B" && p.STATUS === "escalated") return <span className="pill p-bad">Escalated to you</span>;
       if (p.PATH === "B") return <span className="pill p-warn">Guided correction · hint {p.TIER} of {p.MAXTIER}</span>;
       if (p.PATH === "A") return <span className="pill p-ok">{p.STATUS === "resolved" ? "Fixed · understanding review" : "Understanding review"}</span>;
+      if (p.PATH === "MANUAL") return <span className="pill p-bad" title={p.REASON}>Needs your review</span>;
       return <span className="pill p-mute">not checked yet</span>;
     };
     return <>
-      <Head title="Student Progress" sub="Each upload is checked against the problem statement, rubric and your instructions. Students whose work doesn't meet the assignment yet get guided correction (Path B): one issue at a time, with hints that get more focused each time they re-upload and it still fails. After the last hint level it is escalated to you." />
+      <Head title="Student Progress" sub="Each upload is checked against your test suite (config), without the AI. Work that fails the tests gets guided correction (Path B): one failing requirement at a time, with hints that get more focused each time they re-upload and it still fails. After the last hint level it is escalated to you. If an assignment has no test suite (or the checks have no result for a file), the AI judges the work instead and the row says so. Work that does something prohibited, or that the AI can't judge, needs your review. In Path B the student's answers to the tutor's questions are scored 0–2 (only you see the scores); they guide the tutor, not the grade." />
       <div className="row"><button className="btn sec sm" onClick={refreshProgress} disabled={refreshing}>{refreshing ? "Refreshing…" : "Refresh"}</button></div>
       {!list.length ? noClass : list.map((c) => (
         <div className="card" key={c.id}>
@@ -399,22 +418,38 @@ export default function TeacherDashboard() {
             const rows = c.progress[a.id] ?? [];
             return (
               <div key={a.id} style={{ marginTop: 10 }}>
-                <h3 style={{ fontSize: ".9rem" }}>{a.description || `Assignment ${a.id}`}</h3>
+                <div className="row" style={{ justifyContent: "space-between" }}>
+                  <h3 style={{ fontSize: ".9rem", margin: 0 }}>{a.description || `Assignment ${a.id}`}</h3>
+                  {rows.length > 0 && <ExportButtons assignmentId={a.id} />}
+                </div>
                 {rows.length ? <div className="scroll"><table>
-                  <thead><tr><th>Student</th><th>Uploads</th><th>Where they are</th><th>Current issue (only you see this)</th><th>Fixed</th></tr></thead>
-                  <tbody>{rows.map((p) => (
-                    <tr key={p.STUDENTID}>
+                  <thead><tr><th>Student</th><th>Uploads</th><th>Where they are</th><th>Current issue (only you see this)</th><th>Fixed</th><th></th></tr></thead>
+                  <tbody>{rows.map((p) => { const key = `${a.id}:${p.STUDENTID}`; return (<Fragment key={p.STUDENTID}>
+                    <tr>
                       <td>{p.NAME}</td>
                       <td className="mono">{p.UPLOADS}</td>
-                      <td>{pathCell(p)}</td>
+                      <td>{pathCell(p)}{p.TESTS && <div className="muted mono" style={{ fontSize: ".8rem" }}>tests {p.TESTS.PASSED}/{p.TESTS.TOTAL}</div>}
+                        {p.JUDGEDBY === "AI" && <div className="muted" style={{ fontSize: ".8rem" }}>judged by the AI (no test results)</div>}
+                        {p.PATH === "MANUAL" && p.REASON && <div className="muted" style={{ fontSize: ".8rem" }}>{p.REASON}</div>}</td>
                       <td>{p.PATH === "B" ? <>
-                        <strong>{p.CONCEPT}</strong>{p.DEFECT ? <span className="mono"> ({p.DEFECT})</span> : null}
+                        <strong>{p.CONCEPT}</strong>{p.REQUIREMENT ? <span className="mono"> [{p.REQUIREMENT}]</span> : null}{p.DEFECT ? <span className="mono"> ({p.DEFECT})</span> : null}
                         {p.SYMPTOM && <div className="muted" style={{ fontSize: ".8rem" }}>{p.SYMPTOM}</div>}
+                        <div className="muted" style={{ fontSize: ".8rem" }}>type: {p.ISSUECATEGORY ?? p.CATEGORY}
+                          {p.JUDGEDBY === "AI" ? " · found by the AI check" : p.CONFIDENCE != null ? ` · AI confidence ${Math.round(p.CONFIDENCE * 100)}%` : " · worded from your requirement text"}</div>
+                        {p.INCONCLUSIVE && <span className="pill p-bad">Contradictory evidence: please review</span>}
+                        {!p.INCONCLUSIVE && p.UNCERTAIN && <span className="pill p-warn">Uncertain diagnosis</span>}
+                        {p.ANSWERS && p.ANSWERS.SCORED > 0 && <div className="muted" style={{ fontSize: ".8rem" }}
+                          title="The student's replies to the tutor's questions, scored 0-2 against the answer rubric (only you see this)">
+                          answers: last {p.ANSWERS.LAST}/{p.ANSWERS.MAX}, best {p.ANSWERS.BEST}/{p.ANSWERS.MAX} ({p.ANSWERS.SCORED} scored)</div>}
                         {(p.ISSUES ?? 0) > 1 && <div className="muted" style={{ fontSize: ".8rem" }}>{(p.ISSUES ?? 0) - 1} more after this one</div>}
                       </> : <span className="muted">—</span>}</td>
                       <td className="mono">{p.FIXED ?? 0}</td>
+                      <td><button className="btn sec sm" aria-expanded={reviewOpen === key}
+                        onClick={() => setReviewOpen(reviewOpen === key ? null : key)}>{reviewOpen === key ? "Close" : "Review"}</button>
+                        {p.CLOSED && <div><span className="pill p-bad" style={{ marginTop: 4 }}>chat closed</span></div>}</td>
                     </tr>
-                  ))}</tbody>
+                    {reviewOpen === key && <tr><td colSpan={6}><ReviewPanel assignmentId={a.id} studentId={p.STUDENTID} onChanged={refreshProgress} /></td></tr>}
+                  </Fragment>); })}</tbody>
                 </table></div> : <p className="muted">No uploads yet.</p>}
               </div>
             );

@@ -8,6 +8,10 @@ from DataBaseHandler import DataBaseHandler
 from AgentInterface import (KICKOFF, Teacher, build_kickoff, build_system_prompt, dump_conversation,
                             load_conversation, submission_in, visible)
 import PathB
+import PathBIntake
+import AnswerScorer
+from PathBInstructor import effective_policy
+from Classifier import classify
 from HintValidator import ESCALATED_FALLBACK, FALLBACK_HINTS, MAX_RETRIES, validate
 
 MAX_USER_CHARS = 4000
@@ -42,21 +46,38 @@ def make_submission_fetcher(allowed_host, headers=None):
 
 
 class AIService:
-    """The AI tutor. Each new submission is first CHECKED (PathB.py) and then routed:
-    Path A (understanding questions), Path B (guided correction with the hint ladder), or, if the
-    check can't run, the general tutor (the original behaviour; the student is never marked wrong
-    because of our problem)."""
+    """The AI tutor. Each submission's route comes from its DETERMINISTIC evaluation record
+    (EvaluationService): PASS -> Path A (understanding questions), FAIL -> Path B intake and guided
+    correction with the hint ladder, MANUAL_REVIEW -> sent to the instructor (general tutor only).
+    The AI never overrides the tests. Exception: when there are NO test results (no config, or no
+    recorded result for the file), the private AI check judges the program (PathB.CHECK_RULES). If the file can't be read or there is no evaluation service,
+    the student gets the general tutor and is never marked wrong because of our problem."""
 
-    def __init__(self,database,fetch_text = None, assignment_texts = None, instructions_text = None):
+    def __init__(self,database,fetch_text = None, assignment_texts = None, instructions_text = None,
+                 evaluations = None, settings = None):
         self.db:DataBaseHandler = database
+        ## (assignment) -> the instructor's saved Path B settings (AssignmentService.settings, Step 4)
+        self.settings = settings
         self.fetch_text = fetch_text
         ## (assignment) -> (assignment sheet text, rubric text); AssignmentService.assignment_texts
         self.assignment_texts = assignment_texts
         ## (assignment) -> private instructor instructions text; AssignmentService.instructions_text.
         ## Only used by the private Path B check, never put in the student's chat.
         self.instructions_text = instructions_text
+        ## EvaluationService: the evaluation record (route, failing tests) and the assignment config
+        self.evaluations = evaluations
         self._locks = {}
         self._locks_guard = threading.Lock()
+
+    def _policy(self, assignment, config):
+        """defaults < config.policy < the instructor's saved settings (PathBInstructor)."""
+        saved = {}
+        if self.settings is not None:
+            try:
+                saved = self.settings(assignment) or {}
+            except Exception:
+                traceback.print_exc()
+        return effective_policy(config, saved)
 
     def _lock_for(self, key):
         with self._locks_guard:
@@ -107,7 +128,7 @@ class AIService:
         return text
 
     # ------------------------------------------------------------- Path B
-    def _previous_state(self, submission):
+    def _previous_state(self, submission, any_path=False):
         """Path A/B state of the student's most recent EARLIER version of this assignment that was
         checked, so a re-upload continues the hint ladder (a re-test). None for a first version."""
         try:
@@ -120,28 +141,133 @@ class AIService:
         except Exception:
             traceback.print_exc()
             return None
-        return next((states[i] for i in earlier if states.get(i)), None)
+        # a version sent for manual review doesn't reset the hint ladder
+        return next((states[i] for i in earlier if states.get(i)
+                     and (any_path or states[i].get("path") != PathB.PATH_MANUAL)), None)
+
+    def _instructions(self, assignment):
+        """The private instructor instructions (only for the private AI calls, never the chat)."""
+        if self.instructions_text is None:
+            return None
+        try:
+            return self.instructions_text(assignment)
+        except Exception:
+            traceback.print_exc()
+            return None
 
     def _check(self, assignment, texts, code, previous):
-        """The private check (stand-in for Team 1's evaluator): (issues dict, tokens) or (None, tokens)."""
-        instructions = None
-        if self.instructions_text is not None:
-            try:
-                instructions = self.instructions_text(assignment)
-            except Exception:
-                traceback.print_exc()
+        """The private AI check (PathB.CHECK_RULES), used only when there are no test results:
+        ({"issues", "warnings"} or None, tokens)."""
         message = PathB.build_check_message(assignment.get("Description"), texts[0], texts[1],
-                                            instructions, code, previous)
-        checker = Teacher(PathB.CHECK_RULES)
+                                            self._instructions(assignment), code, previous)
         try:
-            reply, tokens = checker.complete(PathB.CHECK_RULES, [{"role": "user", "content": message}])
+            reply, tokens = Teacher(PathB.CHECK_RULES).complete(
+                PathB.CHECK_RULES, [{"role": "user", "content": message}])
         except Exception:
             traceback.print_exc()
             return None, 0
-        result = PathB.parse_check(reply)
+        result = PathB.parse_check(reply, previous)
         if result is None:
-            print(f"Path B check: unreadable reply: {reply[:300]!r}")
+            print(f"AI check: unreadable reply, sending to manual review: {str(reply)[:300]!r}")
         return result, tokens
+
+    def _diagnose(self, assignment, texts, code, issues, config):
+        """Words the deterministic issues (PathB.DIAGNOSE_RULES): (issues, tokens). Never changes them."""
+        message = PathB.build_diagnose_message(assignment.get("Description"), texts[0], texts[1],
+                                               self._instructions(assignment), issues, code)
+        reply, tokens = None, 0
+        try:
+            reply, tokens = Teacher(PathB.DIAGNOSE_RULES).complete(
+                PathB.DIAGNOSE_RULES, [{"role": "user", "content": message}])
+        except Exception:
+            traceback.print_exc()
+        worded, used_ai = PathB.parse_diagnosis(reply, issues, (config or {}).get("hints"))
+        if not used_ai:
+            print(f"Path B diagnosis: unreadable or missing reply, using the requirement text: {str(reply)[:200]!r}")
+        return worded, tokens
+
+    def _score_answer(self, user_id, submission_id, assignment, state, history, text):
+        """Scores the student's reply to the tutor's last question (AnswerScorer, guide P2-FR-07) and
+        returns (directive for the tutor's next reply, tokens). Never changes the path or level."""
+        if not PathB.should_score(state, history):
+            return "", 0
+        config = self.evaluations.config(assignment) if self.evaluations is not None else None
+        issue = state["issues"][0]
+        requirement = next((r for r in (config or {}).get("requirements", []) if r.get("id") == issue.get("requirement")), {})
+        message = AnswerScorer.build_score_message(issue, PathB.last_tutor_message(history), text, requirement)
+        reply, tokens = None, 0
+        try:
+            reply, tokens = Teacher(AnswerScorer.SCORE_RULES).complete(
+                AnswerScorer.SCORE_RULES, [{"role": "user", "content": message}])
+        except Exception:
+            traceback.print_exc()
+        result = AnswerScorer.parse_score(reply, requirement)
+        if not result["scored"] and result["kind"] == "answer":
+            print(f"Answer scorer: {result['reason']}, answer left unscored: {str(reply)[:200]!r}")
+        policy = self._policy(assignment, config)
+        directive = PathB.apply_score(state, result, policy.get("max_questions_per_level"))
+        entry = state["answers"][-1]
+        self.db.logEvent(submission_id, user_id, assignment.get("id"), "question_answered",
+                         {**entry, "question": PathB.last_tutor_message(history)[:500], "directive": directive[:40]},
+                         promptVersion=AnswerScorer.SCORER, policyVersion=AnswerScorer.RUBRIC["version"])
+        return directive, tokens
+
+    def _route(self, user_id, submission, assignment, texts, code):
+        """(state, event, tokens) for a new conversation, from the submission's evaluation record."""
+        previous = self._previous_state(submission)
+        sid = submission["id"]
+        record = self.evaluations.current_record(submission, assignment, code)
+        config = self.evaluations.config(assignment)
+        policy = self._policy(assignment, config)
+        max_tier = policy.get("max_tier") or PathB.MAX_TIER
+        classification = classify(record)
+        tokens = 0
+        if record["route"] == "PASS":
+            state, event = PathB.next_state(previous, [], sid, record, record.get("warnings", []), max_tier=max_tier)
+        elif record["route"] == "FAIL":
+            problem = PathBIntake.accept(record, submission=submission, user_id=user_id, code=code,
+                                         assignment_version=self.evaluations.assignment_version(assignment))
+            if problem:
+                state, event = PathB.manual_state(previous, sid, record, f"{problem[0]}: {problem[1]}")
+            else:
+                issues = PathBIntake.issues_from_record(record, config)
+                worded, tokens = self._diagnose(assignment, texts, code, issues, config)
+                PathB.mark_uncertainty(worded, policy.get("confidence_threshold"))
+                state, event = PathB.next_state(previous, worded, sid, record, max_tier=max_tier)
+        else:
+            checked = None
+            if PathB.needs_ai_check(record):  # no test results: the AI check judges (original behaviour)
+                checked, tokens = self._check(assignment, texts, code, previous)
+            if checked is not None:
+                state, event = PathB.next_state(previous, checked["issues"], sid, record, checked["warnings"],
+                                                max_tier=max_tier)
+                state["judged_by"] = PathB.JUDGED_BY_AI
+                classification = {**classification, "category": "logical_test" if checked["issues"] else None}
+                self._sync_session(sid, state)
+            else:
+                state, event = PathB.manual_state(previous, sid, record, record.get("reason_code") or record["route"])
+        state["category"] = classification["category"]
+        state["taxonomy"] = classification["taxonomy_version"]
+        issue = state["issues"][0] if state["issues"] else {}
+        self.db.logEvent(sid, submission["Student_id"], submission["Assign_id"], "classification", {
+            **classification, "evaluation_id": record.get("evaluation_id"), "judged_by": state.get("judged_by"),
+            "issues": [{"key": i["key"], "category": i["category"], "diagnosis": i.get("diagnosis")}
+                       for i in state["issues"]]})
+        self.db.logEvent(sid, submission["Student_id"], submission["Assign_id"], "path_state", {
+            "event": event, "path": state["path"], "status": state["status"], "tier": state["tier"],
+            "issue": issue.get("key"), "issues": [i["key"] for i in state["issues"]],
+            "evaluation_id": record.get("evaluation_id"), "reason": state.get("reason"),
+            "judged_by": state.get("judged_by")})
+        return state, event, tokens
+
+    def _sync_session(self, submission_id, state):
+        """The evaluation saved the session as MANUAL_REVIEW (instructor); the AI check decided the
+        path instead, so the session row follows it. The route column stays MANUAL_REVIEW (no tests ran)."""
+        status = "escalated" if state["status"] == PathB.ESCALATED else "active"
+        try:
+            self.db.updateSession(submission_id, {"path": state["path"], "status": status})
+        except Exception as e:
+            print(f"Could not update the session for submission {submission_id}: {e}")
 
     @staticmethod
     def _reply(teacher, state, code):
@@ -170,17 +296,18 @@ class AIService:
             code = self._read_submission(submission)
             texts = self._texts(assignment)
             state, intro, tokens = None, KICKOFF, 0
-            if code is not None:
-                previous = self._previous_state(submission)
-                result, tokens = self._check(assignment, texts, code, previous)
-                if result is not None:
-                    state, event = PathB.next_state(previous, result, submission_id)
-                    intro = PathB.kickoff_intro(state, event)
+            if code is not None and self.evaluations is not None:
+                state, event, tokens = self._route(user_id, submission, assignment, texts, code)
+                intro = PathB.kickoff_intro(state, event)
+                PathB.carry_instructor(self._previous_state(submission, any_path=True), state)
 
             kickoff = {"role":"user", "hidden":True, "content":build_kickoff(code, intro)}
             teacher = Teacher(self._system_prompt(assignment, state, texts), [kickoff])
             try:
-                self._reply(teacher, state, code)
+                if state and state.get("closed"):   # closed by the instructor: no tutor reply
+                    teacher.history.append({"role": "assistant", "content": PathB.CLOSED_MESSAGE})
+                else:
+                    self._reply(teacher, state, code)
             except Exception:
                 traceback.print_exc()
                 return err("502", "The AI service is unavailable right now. Please try again.")
@@ -209,7 +336,11 @@ class AIService:
                 return err("429", "This conversation has reached its limit")
 
             history, state = load_conversation(convo.get("Responses"))
-            teacher = Teacher(self._system_prompt(assignment, state), history)
+            if state and state.get("closed"):
+                return err("409", "Your instructor has closed this tutoring session.")
+            directive, score_tokens = self._score_answer(user_id, convo_id, assignment, state, history, text)
+            system = self._system_prompt(assignment, state) + ("\n\n" + directive if directive else "")
+            teacher = Teacher(system, history)
             teacher.history.append({"role":"user", "content":text})
 
             try:
@@ -219,7 +350,8 @@ class AIService:
                 traceback.print_exc()
                 return err("502", "The Ai service is unavailable right now. Please try again.")
 
-            self.db.updateAIConversation(convo_id, dump_conversation(teacher.history, state), used + teacher.tokens_used)
+            self.db.updateAIConversation(convo_id, dump_conversation(teacher.history, state),
+                                         used + score_tokens + teacher.tokens_used)
 
             return ok({"CONVOID":convo_id, "REPLY":reply, **PathB.summary(state)})
 
@@ -247,6 +379,12 @@ class AIService:
                     row.update(PathB.summary(state))
                     row.update({"ISSUES": len(state.get("issues", [])), "CONCEPT": issue.get("concept", ""),
                                 "SYMPTOM": issue.get("symptom", ""), "DEFECT": issue.get("defect", ""),
+                                "REQUIREMENT": issue.get("requirement", ""), "REASON": state.get("reason", ""),
+                                "CATEGORY": state.get("category"), "ISSUECATEGORY": issue.get("category"),
+                                "CONFIDENCE": (issue.get("diagnosis") or {}).get("confidence"),
+                                "UNCERTAIN": bool((issue.get("diagnosis") or {}).get("uncertain")),
+                                "INCONCLUSIVE": bool((issue.get("diagnosis") or {}).get("inconclusive")),
+                                "ANSWERS": PathB.answer_summary(state),
                                 "CHECKEDAT": state.get("checked_at", ""),
                                 "BLOCKEDHINTS": sum(1 for e in state.get("log", []) if not e.get("ok"))})
                 else:

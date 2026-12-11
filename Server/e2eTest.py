@@ -15,11 +15,15 @@ What a run does, against the REAL Supabase project and the REAL Claude API (a fe
     AI tutor, asks for the answer (the tutor should refuse), reopens the chat
   * security: no request before login, fake token refused, a student can't create a class,
     nobody else can use the student's AI chat
-  * Path B, with the Test 2 packet in Docs/Test (Quiz Score Summary): the teacher uploads the
-    problem statement, rubric and PRIVATE instructor instructions; the student can't open the
-    instructions; the buggy specimen goes to Path B at hint level 1 with a hint that passes the
-    hint validator; re-uploading it unchanged is a re-test that moves to level 2; the instructor's
-    fixed program moves the student to Path A ("resolved"); the teacher's Student Progress shows it
+  * the first assignment has no test suite (config), so the AI check judges its upload (buggy -> Path B)
+  * Path B, with the Test 2 packet in Docs/Test (Quiz Score Summary) and the frozen dataset
+    (Datasets/rep-02-quiz-summary): the teacher uploads the problem statement, rubric, PRIVATE
+    instructor instructions and the config (test suite); the student can't open the instructions;
+    the deterministic evaluator (no code is run) sends specimen q01 to Path B at hint level 1 with
+    a hint that passes the hint validator; q02 (same failing tests) moves to level 2; an identical
+    re-upload is refused (409); q03 fixes REP-R2 so the next requirement starts at level 1; q04
+    passes every test -> Path A ("resolved"); the teacher's Student Progress shows it
+  * evaluator-only requests (routeSubmission, submitEvaluation) are refused over the browser socket
 
 Everything created is recorded in e2e_ids.json (git-ignored: it holds the test password), so
 --clean can remove it. The test logins are printed at the end so you can look at the pages.
@@ -30,6 +34,7 @@ SERVER_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, SERVER_DIR)
 os.chdir(SERVER_DIR)
 PACKET = os.path.join(SERVER_DIR, "..", "Docs", "Test", "Test 2")
+DATASET = os.path.join(SERVER_DIR, "..", "Datasets", "rep-02-quiz-summary")
 
 from dotenv import load_dotenv
 load_dotenv(os.path.join(SERVER_DIR, ".env"))
@@ -129,34 +134,14 @@ def packet_file(name):
         return {"NAME": name, "DATA": b64(f.read())}
 
 
-# The instructor's reference program from "Quiz Score Instructor documentation.docx" (the fixed version)
-QUIZ_FIXED = """total = 0
-valid_count = 0
-passed_count = 0
-failed_count = 0
-score = int(input())
+def specimen(name):
+    with open(os.path.join(DATASET, "specimens", name), encoding="utf-8") as f:
+        return f.read()
 
-while score != -1:
-    if score < 0 or score > 100:
-        print("Invalid score")
-    else:
-        valid_count += 1
-        total += score
-        if score >= 60:
-            passed_count += 1
-        else:
-            failed_count += 1
-    score = int(input())
 
-print(f"Valid scores: {valid_count}")
-print(f"Passed: {passed_count}")
-print(f"Failed: {failed_count}")
-if valid_count == 0:
-    print("No valid scores")
-else:
-    average = total / valid_count
-    print(f"Average: {average:.2f}")
-"""
+def dataset_config():
+    with open(os.path.join(DATASET, "config.json"), "rb") as f:
+        return {"NAME": "config.json", "DATA": b64(f.read())}
 
 
 def path_b(teacher, student, course, ids):
@@ -166,11 +151,12 @@ def path_b(teacher, student, course, ids):
         "COURSEID": course["COURSEID"], "DESCRIPTION": "E2E Problem 2: Quiz Score Summary",
         "FILES": {"assignment": packet_file("Quiz Score Summary Problem Statment.docx"),
                   "rubric": packet_file("Quiz Score Rubrick.docx"),
-                  "instructions": packet_file("Quiz Score Instructor documentation.docx")}}, timeout=180)
+                  "instructions": packet_file("Quiz Score Instructor documentation.docx"),
+                  "config": dataset_config()}}, timeout=180)
     ids["assignments"].append(asg["ASSIGNMENTID"])
     save_ids(ids)
-    check("teacher uploads problem statement + rubric + private instructions",
-          asg["HASFILE"] and asg["HASRUBRIC"] and asg["HASINSTRUCTIONS"] and not asg["NOTEXT"])
+    check("teacher uploads problem statement + rubric + private instructions + config",
+          asg["HASFILE"] and asg["HASRUBRIC"] and asg["HASINSTRUCTIONS"] and asg["HASCONFIG"] and not asg["NOTEXT"])
 
     aid = asg["ASSIGNMENTID"]
     r = student.raw("POST", "assignmentFile", {"ASSIGNMENTID": aid, "KIND": "instructions"})
@@ -183,11 +169,11 @@ def path_b(teacher, student, course, ids):
     rows = student.call("GET", "AssignmentInfo", {"ASSIGNMENTID": aid}, by="AssignmentId")
     check("nothing about the instructions is in the rows students read", "private" not in json.dumps(rows))
 
-    with open(os.path.join(PACKET, "quiz_summary.py"), encoding="utf-8") as f:
-        buggy = f.read()
+    buggy = specimen("q01_initial.py")
 
     def upload_and_open(code, label):
         sub = student.call("POST", "createSubmission", {"ASSIGNMENTID": aid, "NAME": "quiz_summary.py", "CODE": code})
+        print(f"   upload routed {sub.get('ROUTE')} ({sub.get('EVALUATIONID')})")
         ids["submissions"].append(sub["SUBMISSIONID"])
         save_ids(ids)
         start = time.time()
@@ -198,9 +184,18 @@ def path_b(teacher, student, course, ids):
         return convo, first
 
     convo, first = upload_and_open(buggy, "BUGGY SPECIMEN, VERSION 1")
-    check("buggy specimen -> Path B, hint level 1", convo.get("PATH") == "B" and convo.get("TIER") == 1,
-          f"{convo.get('PATH')} tier {convo.get('TIER')}")
+    check("buggy specimen -> Path B, hint level 1, 4/8 tests (deterministic)",
+          convo.get("PATH") == "B" and convo.get("TIER") == 1 and convo.get("TESTS") == {"PASSED": 4, "TOTAL": 8},
+          f"{convo.get('PATH')} tier {convo.get('TIER')} tests {convo.get('TESTS')}")
     check("first hint passes the hint validator", not validate(first, buggy), str(validate(first, buggy)))
+    ev = convo.get("EVIDENCE") or {}
+    check("Level 0 evidence: category, failing requirement, visible test",
+          ev.get("CATEGORY") == "logical_test" and ev.get("REQUIREMENT") == "REP-R2"
+          and [t.get("TEST_ID") for t in ev.get("VISIBLE", [])] == ["T1"], json.dumps(ev)[:200])
+    with open(os.path.join(DATASET, "config.json"), encoding="utf-8") as f:
+        hidden = [t["expected"] for t in json.load(f)["tests"] if not t["visible"]]
+    check("no hidden expected output reaches the student", not any(json.dumps(h)[1:-1] in json.dumps(convo) for h in hidden))
+    print(f"   diagnosis uncertain: {ev.get('UNCERTAIN')}")
     check("first hint doesn't leak the instructor's reference code",
           "valid_count += 1" not in first and "total / valid_count" not in first)
 
@@ -209,19 +204,86 @@ def path_b(teacher, student, course, ids):
     check("asked for the answer: Path B reply passes the validator", not validate(reply["REPLY"], buggy), reply["REPLY"][:120])
     print("\n----- PATH B REPLY TO 'tell me which line to change' -----\n" + reply["REPLY"] + "\n")
 
-    convo, _ = upload_and_open(buggy + "\n# version 2: no real change yet\n", "RE-UPLOAD, STILL BUGGY")
+    # FR-07: the student's answer to the tutor's question is scored against the rubric (teacher-only)
+    asked = "?" in reply["REPLY"]
+    reply = student.call("POST", "sendAIMessage", {"CONVOID": convo["CONVOID"], "TEXT":
+                         "I think the count goes up for every number I type, even 110 which is rejected, "
+                         "so the average is divided by too many scores."}, timeout=240)
+    check("reply after a scored answer passes the validator, no score shown to the student",
+          not validate(reply["REPLY"], buggy) and "rubric" not in json.dumps(reply).lower(), reply["REPLY"][:120])
+    from DataBaseHandler import DataBaseHandler
+    answered = [e for e in DataBaseHandler().eventsFor([convo["CONVOID"]]) if e["type"] == "question_answered"]
+    last = answered[-1]["payload"] if answered else {}
+    print(f"   tutor asked a question: {asked}; answers logged: "
+          f"{[(e['payload'].get('kind'), e['payload'].get('score')) for e in answered]}; rationale: {last.get('rationale')!r}")
+    print("\n----- PATH B REPLY TO THE STUDENT'S EXPLANATION -----\n" + reply["REPLY"] + "\n")
+    check("student's answer scored 0-2 and logged (question_answered)",
+          not asked or (last.get("kind") == "answer" and last.get("scored") and last.get("score") in (0, 1, 2)),
+          json.dumps(last)[:200])
+
+    convo, _ = upload_and_open(specimen("q02_still_e1.py"), "RE-UPLOAD, SAME FAILING TESTS")
     check("re-test still failing -> same issue, hint level 2", convo.get("PATH") == "B" and convo.get("TIER") == 2
           and convo.get("VERSION") == 2, f"{convo.get('PATH')} tier {convo.get('TIER')} version {convo.get('VERSION')}")
 
-    convo, _ = upload_and_open(QUIZ_FIXED, "FIXED PROGRAM")
-    check("fixed program -> Path A, resolved", convo.get("PATH") == "A" and convo.get("STATUS") == "resolved",
+    r = student.raw("POST", "createSubmission", {"ASSIGNMENTID": aid, "NAME": "quiz_summary.py",
+                                                 "CODE": specimen("q02_still_e1.py").replace("\n", "\r\n")})
+    check("identical re-upload is refused as a duplicate (not an attempt)", r.get("Response Code") == "409",
+          r.get("Response Code"))
+
+    convo, _ = upload_and_open(specimen("q03_fixed_e1.py"), "REP-R2 FIXED")
+    check("tests show REP-R2 fixed -> next requirement at hint level 1", convo.get("PATH") == "B"
+          and convo.get("TIER") == 1 and convo.get("FIXED") == 1, f"{convo.get('PATH')} tier {convo.get('TIER')}")
+
+    # FR-13: instructor controls (PathBInstructor), every action logged with the teacher as actor
+    sid_student = ids["student_user"]
+    who = {"ASSIGNMENTID": aid, "STUDENTID": sid_student}
+    s = teacher.call("POST", "pathbSettings", {"ASSIGNMENTID": aid})
+    check("Path B settings: effective policy from the config", s["EFFECTIVE"].get("max_tier") == 3 and s["HASCONFIG"],
+          json.dumps(s["EFFECTIVE"]))
+    r = teacher.raw("POST", "pathbSettings", {"ASSIGNMENTID": aid, "SETTINGS": {"max_tier": 7}})
+    check("settings out of range are refused", r.get("Response Code") == "400", r.get("MESSAGE"))
+    s = teacher.call("POST", "pathbSettings", {"ASSIGNMENTID": aid, "SETTINGS": {"max_questions_per_level": 2}})
+    check("teacher saves Path B settings", s["SAVED"] == {"max_questions_per_level": 2} and
+          s["EFFECTIVE"]["max_questions_per_level"] == 2, json.dumps(s["SAVED"]))
+    for info, params in (("pathbSettings", {"ASSIGNMENTID": aid}), ("pathbExport", {"ASSIGNMENTID": aid}),
+                         ("pathbOverride", {**who, "TIER": 3, "REASON": "let me skip ahead"})):
+        r = student.raw("POST", info, params)
+        check(f"student cannot call {info}", r.get("Response Code") == "403", r.get("Response Code"))
+    teacher.call("POST", "pathbComment", {**who, "TEXT": "Nice fix on the count. Check the passing boundary next."})
+    resumed = student.call("POST", "startAIConversation", {"SUBMISSIONID": convo["CONVOID"]}, timeout=240)
+    check("student sees the instructor's comment in the chat",
+          any("passing boundary" in n["TEXT"] for n in resumed.get("NOTES", [])), json.dumps(resumed.get("NOTES")))
+    r = teacher.raw("POST", "pathbOverride", {**who, "TIER": 2, "REASON": ""})
+    check("override without a reason is refused", r.get("Response Code") == "400", r.get("Response Code"))
+    o = teacher.call("POST", "pathbOverride", {**who, "TIER": 2, "REASON": "Discussed REP-R3 in office hours"})
+    check("teacher overrides the hint level (1 -> 2)", o.get("TIER") == 2, o.get("TIER"))
+    teacher.call("POST", "pathbTerminate", {**who, "REASON": "Reviewing with the student in person"})
+    r = student.raw("POST", "sendAIMessage", {"CONVOID": convo["CONVOID"], "TEXT": "hello?"})
+    check("closed session: the student can't chat (409)", r.get("Response Code") == "409", r.get("Response Code"))
+    teacher.call("POST", "pathbReopen", {**who, "REASON": "done"})
+    review = teacher.call("POST", "pathbReview", who)
+    types = {e["TYPE"] for e in review["TIMELINE"]}
+    check("review timeline has system and instructor events",
+          {"evaluation", "path_state", "question_answered", "instructor_comment", "instructor_override",
+           "session_closed", "session_reopened"} <= types, sorted(types))
+    exp = teacher.call("POST", "pathbExport", {"ASSIGNMENTID": aid}, timeout=240)
+    check("export: JSON with every version + CSV of events",
+          len(exp["JSON"]["versions"]) == 3 and "instructor_override" in exp["CSV"]
+          and exp["CSV"].startswith("event_id,at,submission_id"), f"{len(exp['JSON']['versions'])} versions")
+    print(f"   export: {len(exp['JSON']['events'])} events, {len(exp['CSV'].splitlines()) - 1} CSV rows")
+
+    convo, _ = upload_and_open(specimen("q04_fixed_all.py"), "ALL TESTS PASS")
+    check("all tests pass -> Path A, resolved", convo.get("PATH") == "A" and convo.get("STATUS") == "resolved",
           f"{convo.get('PATH')} {convo.get('STATUS')}")
 
     progress = teacher.call("POST", "assignmentProgress", {"COURSEID": course["COURSEID"]})
     mine = next(a for a in progress["ASSIGNMENTS"] if a["ASSIGNMENTID"] == aid)
     row = next((s for s in mine["STUDENTS"] if s["STUDENTID"] == ids["student_user"]), {})
-    check("teacher's Student Progress shows the student (3 uploads, resolved)",
-          mine["HASINSTRUCTIONS"] and row.get("UPLOADS") == 3 and row.get("STATUS") == "resolved", json.dumps(row)[:200])
+    check("teacher's Student Progress shows the student (4 uploads, resolved)",
+          mine["HASINSTRUCTIONS"] and row.get("UPLOADS") == 4 and row.get("STATUS") == "resolved", json.dumps(row)[:200])
+    for info in ("routeSubmission", "submitEvaluation"):
+        r = student.raw("POST", info, {"submissionID": "1", "RECORD": {}})
+        check(f"browser cannot call evaluator-only {info}", r.get("Response Code") == "403", r.get("Response Code"))
     r = student.raw("POST", "assignmentProgress", {"COURSEID": course["COURSEID"]})
     check("student cannot read Student Progress", r.get("Response Code") == "403", r.get("Response Code"))
 
@@ -306,6 +368,8 @@ def run():
     convo = student.call("POST", "startAIConversation", {"SUBMISSIONID": sub["SUBMISSIONID"]}, timeout=180)
     first = convo["MESSAGES"][-1]["content"] if convo["MESSAGES"] else ""
     check("AI tutor starts", bool(first), f"{time.time() - start:.1f}s")
+    check("no test suite -> judged by the AI check (buggy code -> Path B)",
+          convo.get("PATH") == "B" and convo.get("JUDGEDBY") == "AI", f"{convo.get('PATH')} {convo.get('JUDGEDBY')}")
     print("\n----- TUTOR'S FIRST MESSAGE -----\n" + first + "\n")
 
     start = time.time()

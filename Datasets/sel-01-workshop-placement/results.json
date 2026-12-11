@@ -1,0 +1,170 @@
+{
+  "note": "Recorded results for the frozen dataset. Produced by hand-tracing each specimen against config.json (no code is run on the server). suite_version is written by Tools/freeze_dataset.py.",
+  "suite_version": "suite-639910d87995",
+  "specimens": {
+    "w01_initial.py": {
+      "T1": {
+        "passed": true
+      },
+      "T2": {
+        "passed": false,
+        "observed": "Placement: Advanced"
+      },
+      "T3": {
+        "passed": true
+      },
+      "T4": {
+        "passed": false
+      },
+      "T5": {
+        "passed": true
+      },
+      "T6": {
+        "passed": false
+      },
+      "T7": {
+        "passed": true
+      },
+      "T8": {
+        "passed": true
+      },
+      "T9": {
+        "passed": false
+      },
+      "T10": {
+        "passed": true
+      }
+    },
+    "w02_fixed_e1.py": {
+      "T1": {
+        "passed": true
+      },
+      "T2": {
+        "passed": false,
+        "observed": "Placement: Advanced"
+      },
+      "T3": {
+        "passed": true
+      },
+      "T4": {
+        "passed": true
+      },
+      "T5": {
+        "passed": true
+      },
+      "T6": {
+        "passed": false
+      },
+      "T7": {
+        "passed": true
+      },
+      "T8": {
+        "passed": true
+      },
+      "T9": {
+        "passed": false
+      },
+      "T10": {
+        "passed": true
+      }
+    },
+    "w03_correct.py": {
+      "T1": {
+        "passed": true
+      },
+      "T2": {
+        "passed": true
+      },
+      "T3": {
+        "passed": true
+      },
+      "T4": {
+        "passed": true
+      },
+      "T5": {
+        "passed": true
+      },
+      "T6": {
+        "passed": true
+      },
+      "T7": {
+        "passed": true
+      },
+      "T8": {
+        "passed": true
+      },
+      "T9": {
+        "passed": true
+      },
+      "T10": {
+        "passed": true
+      }
+    },
+    "w05_runtime.py": {
+      "T1": {
+        "passed": true
+      },
+      "T2": {
+        "passed": true
+      },
+      "T3": {
+        "passed": true
+      },
+      "T4": {
+        "passed": true
+      },
+      "T5": {
+        "passed": false,
+        "error": "NameError"
+      },
+      "T6": {
+        "passed": true
+      },
+      "T7": {
+        "passed": true
+      },
+      "T8": {
+        "passed": true
+      },
+      "T9": {
+        "passed": false,
+        "error": "NameError"
+      },
+      "T10": {
+        "passed": true
+      }
+    },
+    "w06_requirement_loop.py": {
+      "T1": {
+        "passed": true
+      },
+      "T2": {
+        "passed": true
+      },
+      "T3": {
+        "passed": true
+      },
+      "T4": {
+        "passed": true
+      },
+      "T5": {
+        "passed": true
+      },
+      "T6": {
+        "passed": true
+      },
+      "T7": {
+        "passed": true
+      },
+      "T8": {
+        "passed": true
+      },
+      "T9": {
+        "passed": true
+      },
+      "T10": {
+        "passed": true
+      }
+    }
+  }
+}

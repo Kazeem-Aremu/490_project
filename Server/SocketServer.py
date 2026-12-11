@@ -12,6 +12,8 @@ from AgentInterface import Teacher
 from SubmissionService import SubmissionService
 from TeacherService import TeacherService
 from AssignmentService import AssignmentService
+from EvaluationService import EvaluationService
+from PathBInstructor import PathBInstructor
 
 # router.py / router_endpoint.py live in ../Router
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Router"))
@@ -94,14 +96,20 @@ class Server():
         ## lets the AI tutor read submission files kept in private Supabase Storage
         storage_key = os.environ.get("SUPABASE_SECRET_KEY", "")
         storage_headers = {"apikey": storage_key, "Authorization": f"Bearer {storage_key}"}
-        self.submissions = SubmissionService(self.database, supabase_url)
         self.teachers = TeacherService(self.database)
         self.assignments = AssignmentService(self.database, supabase_url, self.teachers)
+        ## deterministic evaluation (Evaluator/: static checks + frozen replay, no code execution) + router
+        self.evaluations = EvaluationService(self.database, self.assignments.config)
+        self.submissions = SubmissionService(self.database, supabase_url, self.evaluations)
+        self.fetch_text = make_submission_fetcher(supabase_host, storage_headers)
         ## the tutor also gets the text of the teacher's assignment sheet and rubric; the private
-        ## instructor instructions only go to the Path B check (PathB.py), never the student's chat
-        self.ai = AIService(self.database, fetch_text=make_submission_fetcher(supabase_host, storage_headers),
+        ## instructor instructions only go to the Path B diagnosis (PathB.py), never the student's chat
+        self.ai = AIService(self.database, fetch_text=self.fetch_text,
                             assignment_texts=self.assignments.assignment_texts,
-                            instructions_text=self.assignments.instructions_text)
+                            instructions_text=self.assignments.instructions_text,
+                            evaluations=self.evaluations, settings=self.assignments.settings)
+        ## instructor controls for Path B: settings, review, comments, overrides, close/reopen, export
+        self.instructor = PathBInstructor(self.database, self.ai, self.assignments, self.teachers)
 
 
     ##this function is called and starts up the server
@@ -228,6 +236,34 @@ class Server():
                 return problem
             return self.ai.course_progress(ids[1], self.assignments.with_instructions(ids[1]))
 
+        ##Teacher dashboard: Path B instructor controls (PathBInstructor.py, guide P2-FR-13)
+        if info in ("pathbSettings", "pathbExport"):
+            ids = self.int_params(params, "USERID", "ASSIGNMENTID")
+            if ids is None:
+                return self.error("400", "PARAMS needs integer USERID and ASSIGNMENTID", original)
+            if info == "pathbExport":
+                return self.instructor.export(*ids)
+            return self.instructor.settings(*ids, params.get("SETTINGS"))
+
+        if info in ("pathbReview", "pathbComment", "pathbOverride", "pathbTerminate", "pathbReopen"):
+            ids = self.int_params(params, "USERID", "ASSIGNMENTID", "STUDENTID")
+            if ids is None:
+                return self.error("400", "PARAMS needs integer USERID, ASSIGNMENTID and STUDENTID", original)
+            if info == "pathbReview":
+                return self.instructor.review(*ids)
+            if info == "pathbComment":
+                return self.instructor.comment(*ids, params.get("TEXT"))
+            if info == "pathbOverride":
+                tier = params.get("TIER")
+                if tier not in (None, ""):
+                    try:
+                        tier = int(tier)
+                    except (TypeError, ValueError):
+                        return self.error("400", "TIER must be a whole number", original)
+                return self.instructor.override(*ids, tier, params.get("STATUS"), params.get("REASON"))
+            action = self.instructor.terminate if info == "pathbTerminate" else self.instructor.reopen
+            return action(*ids, params.get("REASON"))
+
         ##Both dashboards: a short-lived link to an assignment's file (KIND "assignment" or "rubric";
         ##"instructions" is teacher only)
         if info == "assignmentFile":
@@ -251,8 +287,13 @@ class Server():
             action = self.teachers.enroll if info == "enrollStudent" else self.teachers.unenroll
             return action(*ids)
 
+        ## Evaluator side (TCP only, see WebSocketServer.TCP_ONLY): the WS2 router on raw results,
+        ## and Team 1's evaluator posting a full eval-record/1.0
         if info == "routeSubmission":
             return self.route_submission(original)
+
+        if info == "submitEvaluation":
+            return self.evaluations.accept_external(params.get("RECORD"), self.fetch_text)
 
         if info == "updateSession":
             ids = self.int_params(params, "USERID", "SUBMISSIONID")

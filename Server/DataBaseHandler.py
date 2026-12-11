@@ -12,6 +12,7 @@ ENROLLMENT = "Enrollment"
 SUBMISSION = "Submission"
 USER = "USER"
 SESSIONS = "Review_Sessions"
+EVENTS = "PathB_Events"          # append-only Path B event log (Server/setup_pathb.sql)
 
 #AI_CONVO Table names
 AI_CONVO_ID = "id"
@@ -65,6 +66,9 @@ SESSION_RETRY = "retry_number"
 SESSION_QUESTIONS = "questions"
 SESSION_SCORES = "scores"
 SESSION_EVAL_VERSION = "evaluator_version"
+SESSION_EVALUATION = "evaluation"          # the full eval-record/1.0 (setup_pathb.sql)
+SESSION_SOURCE_HASH = "source_hash"
+SESSION_ASSIGN_VERSION = "assignment_version"
 
 class DataBaseHandler:
     def __init__(self):
@@ -279,3 +283,33 @@ class DataBaseHandler:
     def updateSession(self, submissionId, changes):
         response = self.supabase.table(SESSIONS).update(changes).eq(SESSION_SUB_ID, submissionId).execute()
         return response.data
+
+    def getSessionsByIds(self, submissionIds, chunk=100):
+        ids, rows = list(submissionIds), []
+        for i in range(0, len(ids), chunk):
+            rows += self.supabase.table(SESSIONS).select("*").in_(SESSION_SUB_ID, ids[i:i + chunk]).execute().data
+        return rows
+
+##Path B event log (append-only; guide P2-FR-11)
+    def logEvent(self, submissionId, studentId, assignmentId, eventType, payload, actor="system",
+                 model=None, promptVersion=None, policyVersion=None):
+        """Never raises: a logging problem must not break the student's session."""
+        try:
+            self.supabase.table(EVENTS).insert([{
+                "submission_id": submissionId, "student_id": studentId, "assignment_id": assignmentId,
+                "type": eventType, "payload": payload, "actor": actor, "model": model,
+                "prompt_version": promptVersion, "policy_version": policyVersion,
+            }]).execute()
+        except Exception as e:
+            print(f"Could not log Path B event {eventType!r} (has Server/setup_pathb.sql been run?): {e}")
+
+    def eventsForAssignment(self, assignmentId):
+        """Every Path B event of one assignment (submission events and settings changes), oldest first."""
+        return (self.supabase.table(EVENTS).select("*").eq("assignment_id", assignmentId)
+                .order("id").execute().data)
+
+    def eventsFor(self, submissionIds):
+        if not submissionIds:
+            return []
+        return (self.supabase.table(EVENTS).select("*").in_("submission_id", list(submissionIds))
+                .order("id").execute().data)

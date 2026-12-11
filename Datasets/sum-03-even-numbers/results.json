@@ -1,0 +1,109 @@
+{
+  "note": "Recorded results for the frozen dataset. Produced by hand-tracing each specimen against config.json (no code is run on the server). suite_version is written by Tools/freeze_dataset.py.",
+  "suite_version": "suite-2e0c9f42b050",
+  "specimens": {
+    "s01_odd_condition.py": {
+      "T1": {
+        "passed": false,
+        "observed": "Even sum: 4\nEven count: 2"
+      },
+      "T2": {
+        "passed": false,
+        "observed": "Even sum: 4\nEven count: 2"
+      },
+      "T3": {
+        "passed": false
+      },
+      "T4": {
+        "passed": false
+      },
+      "T5": {
+        "passed": false
+      },
+      "T6": {
+        "passed": true
+      }
+    },
+    "s02_negative.py": {
+      "T1": {
+        "passed": true
+      },
+      "T2": {
+        "passed": true
+      },
+      "T3": {
+        "passed": false
+      },
+      "T4": {
+        "passed": true
+      },
+      "T5": {
+        "passed": true
+      },
+      "T6": {
+        "passed": true
+      }
+    },
+    "s03_correct.py": {
+      "T1": {
+        "passed": true
+      },
+      "T2": {
+        "passed": true
+      },
+      "T3": {
+        "passed": true
+      },
+      "T4": {
+        "passed": true
+      },
+      "T5": {
+        "passed": true
+      },
+      "T6": {
+        "passed": true
+      }
+    },
+    "s04_no_message.py": {
+      "T1": {
+        "passed": true
+      },
+      "T2": {
+        "passed": false,
+        "observed": "Even sum: 0\nEven count: 0"
+      },
+      "T3": {
+        "passed": true
+      },
+      "T4": {
+        "passed": true
+      },
+      "T5": {
+        "passed": true
+      },
+      "T6": {
+        "passed": false
+      }
+    },
+    "s06_requirement_list.py": {
+      "T1": {
+        "passed": true
+      },
+      "T2": {
+        "passed": true
+      },
+      "T3": {
+        "passed": true
+      },
+      "T4": {
+        "passed": true
+      },
+      "T5": {
+        "passed": true
+      },
+      "T6": {
+        "passed": true
+      }
+    }
+  }
+}

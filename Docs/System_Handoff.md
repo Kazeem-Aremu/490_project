@@ -1,7 +1,7 @@
 # System Handoff and Reference
 
 **Project:** AI-Assisted Assignment Understanding Review (CSDP 490, Team 1 and Team 2)
-**Last updated:** 2026-12-02
+**Last updated:** 2026-12-10
 **Status:** Working end to end on one machine (localhost). Not deployed.
 
 This is a **living document**. It records what the system does today, how it works, and what is left to do. It is written for:
@@ -42,9 +42,10 @@ The project checks whether students **understand** the code they submit, instead
 | Everyone | Sign up (choosing **Student** or **Teacher**), sign in, reset a forgotten password (Supabase Auth). |
 | Teachers | Create classes. Add or remove students from a class. Create assignments with an optional **problem statement**, **rubric** and private **instructor instructions** (PDF or DOCX). An overview with class, student and assignment counts. A **Student Progress** tab showing each student's path, hint level and current issue, and who has been **escalated** to the teacher. |
 | Students | See the assignments for the classes they're in. Open the problem statement and rubric (**never** the instructor instructions). Upload their work. Chat with the AI tutor about it. Re-upload after fixing something: it is checked again. Conversations are saved and resume where they left off. |
-| AI tutor | Each upload is **checked** against the problem statement, rubric and instructor instructions. Work that meets the assignment goes to **Path A** (understanding questions). Work that doesn't goes to **Path B** (guided correction): one issue at a time, a hint ladder (levels 1 to 3) that moves up each time a re-upload still fails, then escalation to the teacher. Every Path B hint passes the **hint validator** before the student sees it. The tutor never gives the full solution or a grade. |
+| Evaluation | Each upload is **evaluated deterministically** against the teacher's private test suite (`config.json`): the mock evaluator in `Evaluator/` checks syntax, prohibited actions and static rules with `ast.parse` and **replays recorded test results** for the frozen dataset (**no student code runs on the server**), then the router (`Router/router.py`) picks PASS / FAIL / MANUAL_REVIEW. The AI never decides this. |
+| AI tutor | PASS goes to **Path A** (understanding questions). FAIL goes through **Path B intake** (the record is validated) to **Path B** (guided correction): one failing requirement at a time, a hint ladder (levels 1 to 3) that moves up each time a re-upload still fails the same requirement's tests, then escalation to the teacher. When there are **no test results** (the assignment has no test suite, or the mock evaluator has no recorded result for the file), the **private AI check judges the program instead** and sends it to Path A or Path B (marked "judged by the AI"). Other MANUAL_REVIEW cases (prohibited action, evaluator error, or the AI check failing) go to the teacher, and the student keeps the general tutor without being judged. Every Path B hint passes the **hint validator** before the student sees it. The tutor never gives the full solution or a grade. |
 
-**What was designed but is not built yet** (see [10.1](#101-feature-status)): the real automatic grader (Team 1; an AI check stands in for it, see [9.1](#91-path-a-and-path-b)), the scored "Understanding Review" question sessions, the reports pages, and the administrator screens.
+**What was designed but is not built yet** (see [10.1](#101-feature-status)): the real sandboxed grader (Team 1; a no-execution mock evaluator with a frozen dataset stands in for it, see [9.1](#91-path-a-and-path-b)), the scored "Understanding Review" question sessions, the reports pages, and the administrator screens.
 
 ---
 
@@ -115,7 +116,9 @@ All of these scripts live in `Server/` and use `Server/.env`.
 | `py databbaseSeeder.py` / `--check` / `--clean` | Team test rows ("TEST Teacher One", "TEST Student A/B", a course and an assignment). IDs are saved in `seed_ids.json`. |
 | `py driver.py` / `py testClient.py` | Test clients for the TCP server (8342). See `Docs/Server_API_Documentation.md` §10. |
 | `py e2eTest.py` / `--clean` | **End-to-end test of the whole system** (needs the server running). Signs in like the browser does and runs the full teacher → student → AI tutor flow, Path B with the `Docs/Test/Test 2` packet, and security checks, against the real Supabase project and Claude (a few cents per run). Prints PASS/FAIL per check and the test logins. Test data is recorded in `e2e_ids.json` (git-ignored, holds the test password); `--clean` deletes all of it, including the test accounts. See [10.5](#105-test-evidence). |
-| `py -m unittest test_pathB -v` | **Offline** tests of Path B (no Supabase, no Claude): the hint validator, the hint-ladder state machine, and the AI flow with a fake model. Free; run it after any change to `PathB.py`, `HintValidator.py` or `AIService.py`. |
+| `py -m unittest test_pathB -v` | **Offline** tests of Path B (no Supabase, no Claude): the hint validator, the hint-ladder state machine, and the AI flow with the real mock evaluator on the frozen dataset and a fake model. Free; run it after any change to `PathB.py`, `HintValidator.py` or `AIService.py`. |
+| `py -m unittest test_contract -v` | **Offline** contract tests: `eval-record/1.0` validation, Path B intake refusals (incomplete, not FAIL, wrong student/submission/assignment, stale version, hash mismatch, duplicate), hidden-test protection, no code execution, and every frozen dataset case routing as labeled. |
+| `py ../Evaluator/freeze_dataset.py` | Checks that `Datasets/` still matches `FROZEN.json`. `--write` re-freezes after an **approved** change ([Datasets/README.md](../Datasets/README.md)). |
 
 **Recommended demo setup:**
 ```
@@ -123,6 +126,7 @@ py Server/createTestUser.py teacher1@umes.edu teacher Ada Lovelace
 py Server/createTestUser.py student1@umes.edu student Alan Turing
 py Server/mockClass.py teacher1@umes.edu
 ```
+For Path B, the teacher must create the assignment **with a `config.json`** from `Datasets/` (the mock class's assignment has none, so its uploads go to manual review). Student uploads must be the frozen specimens in that packet's `specimens/` folder; any other file has no recorded result and goes to manual review until Team 1's evaluator is connected.
 Then sign in as the teacher and add Alan to the mock class under **Classes and Students**.
 
 **Checking that everything works** (for example, after a merge or before a demo):
@@ -171,6 +175,8 @@ The four sign-in pages share `pages/auth/AuthLayout.tsx`, which draws the two-pa
 ---
 
 ## 5. Architecture
+
+Diagrams (Dec 2026): [System block diagram](Architecture/System_Block_Diagram.png) and [Server architecture](Architecture/Server_Architecture.png) (simplified, sized for reports; the full version with every module and request is [Server_Architecture_Detailed](Architecture/Server_Architecture_Detailed.png)). The SVG sources are next to them. To update them, edit [make_diagrams.py](Architecture/make_diagrams.py) and run `py Docs/Architecture/make_diagrams.py Docs/Architecture`, then re-export the PNGs.
 
 ```mermaid
 flowchart LR
@@ -251,7 +257,14 @@ flowchart LR
 │   ├── AIService.py             tutor conversations: permission checks, history, token limits; runs the
 │   │                            Path A / Path B check and hint ladder; assignmentProgress for teachers
 │   ├── AgentInterface.py        tutor prompts + the Claude API call (Teacher class); validated replies
-│   ├── PathB.py                 Path B: the check prompt, the hint-ladder state machine, Path A/B prompts
+│   ├── EvaluationService.py     evaluates each upload (mock evaluator + router), stores the eval record;
+│   │                            submitEvaluation for Team 1's evaluator
+│   ├── PathBIntake.py           validates the eval record before Path B; failing tests -> Path B issues
+│   ├── PathBInstructor.py       instructor controls: settings, review, comment, override, close/reopen, export
+│   ├── paths.py                 puts Router/ and Evaluator/ on the import path
+│   ├── setup_pathb.sql          Review_Sessions evaluation columns + PathB_Events (run once in Supabase)
+│   ├── test_contract.py         offline contract + frozen-dataset tests
+│   ├── PathB.py                 Path B: the diagnosis prompt, the hint-ladder state machine, Path A/B/manual prompts
 │   ├── HintValidator.py         rule checks on every Path B hint (V1 code, V2 location, V3 fix, V5 key)
 │   ├── test_pathB.py            offline tests for Path B (python -m unittest test_pathB)
 │   ├── requirements.txt         Python packages: pip install -r requirements.txt
@@ -259,8 +272,14 @@ flowchart LR
 │   ├── e2eTest.py               end-to-end test of the full system (section 3, 10.5)
 │   ├── driver.py, testClient.py, seedDatabaseTest.py, charAuthTest.py         test and debug scripts
 │   └── DatabaseRequestServer.py LEGACY Flask API, not used by the portal
-├── Router/                      Team 1 router v0.2 (PASS/FAIL/MANUAL_REVIEW rules) + tests.
-│                                Standalone: NOT connected to the server yet.
+├── Router/                      Team 1 router v0.2 (PASS/FAIL/MANUAL_REVIEW rules) + tests. Used by the
+│                                mock evaluator for every upload.
+├── Evaluator/                   mock evaluator (NO code execution): eval_record.py (eval-record/1.0),
+│                                assignment_config.py, static_check.py (ast.parse), replay.py,
+│                                mock_evaluator.py, freeze_dataset.py
+├── Datasets/                    frozen Path B dataset v1.0: 3 assignments (config, specimens, recorded
+│                                results), labels.json, FROZEN.json
+├── Docs/Contracts/              eval-record-1.0.schema.json (the Team 1 / Team 2 contract)
 └── student-portal/              React 19 + TypeScript + Vite
     └── src/
         ├── main.tsx, App.tsx    providers and routes (pages need sign-in)
@@ -288,7 +307,8 @@ Note: the root `.gitignore` ignores **every** folder named `lib/` (a Python temp
 | `ASSIGNMENT` | `id`, `created_at`, `Course_id`, `Teacher_id`, `resource_link`, `rubrik_link`, `Description` | The links point into the `assignments` bucket, or are `""` when there's no file. There is no title or due-date column yet. |
 | `Submission` | `id`, `Assign_id`, `Student_id`, `Submission_link` | One row per upload; uploads are never overwritten. |
 | `AI_Conversations` | `id` (= the submission id), `created_at`, `Responses` (JSON), `Tokens_used`, `Evaluation_score`, `AI_Score` | One conversation per submission. `Responses` is the history list, or `{"history": [...], "state": {...}}` when the chat has a Path A / Path B state (path, tier, issues, events, hint-validator log). The score columns are not filled yet. |
-| `Review_Sessions` | `id`, `submission_id` (unique), `user_id`, `assignment_id`, `attempt_number`, `route`, `reason_code`, `path`, `status`, `current_question`, `retry_number`, `questions`, `scores`, `evaluator_version`, `created_at`, `updated_at` | WS4 session state from the `session-state-progress` branch, one row per routed submission. **Create it first** by running [setup_review_sessions.sql](../Server/setup_review_sessions.sql) in the Supabase SQL editor (RLS on, server key only). Details: [Session_State.md](Session_State.md). Not yet read by the tutor or the dashboards. |
+| `Review_Sessions` | `id`, `submission_id` (unique), `user_id`, `assignment_id`, `attempt_number`, `route`, `reason_code`, `path`, `status`, `current_question`, `retry_number`, `questions`, `scores`, `evaluator_version`, `created_at`, `updated_at` | WS4 session state from the `session-state-progress` branch, one row per routed submission. **Create it first** by running [setup_review_sessions.sql](../Server/setup_review_sessions.sql) in the Supabase SQL editor (RLS on, server key only), **then** [setup_pathb.sql](../Server/setup_pathb.sql), which adds `evaluation` (the full eval-record/1.0), `source_hash` and `assignment_version`. Every upload's evaluation is saved here and the tutor reads the route from it. Details: [Session_State.md](Session_State.md). |
+| `PathB_Events` | `id`, `submission_id`, `student_id`, `assignment_id`, `type`, `payload` (JSON), `actor`, `model`, `prompt_version`, `policy_version`, `created_at` | Append-only Path B event log (created by `setup_pathb.sql`; RLS on, server key only). Today: `evaluation` and `path_state` events. If the table is missing, logging prints a warning and the session carries on. |
 
 ### 7.2 Storage buckets (private)
 
@@ -297,6 +317,7 @@ Note: the root `.gitignore` ignores **every** folder named `lib/` (a Python temp
 | `submissions` | `<USERID>/<ASSIGNMENTID>/<time>-<file>` | `SubmissionService` (text of the student's file) |
 | `assignments` | `<COURSEID>/<time>-<assignment\|rubric>-<file>`, plus `<same>.txt` with the extracted text | `AssignmentService` |
 | `assignments` (private) | `<COURSEID>/private/<ASSIGNMENTID>/<time>-instructions-<file>` (+ `.txt`): instructor instructions. No table column points here; the server finds them from the assignment id. | `AssignmentService` |
+| `assignments` (private) | `<COURSEID>/private/<ASSIGNMENTID>/<time>-config.json`: the assignment config (tests, requirements, outcomes, hints, policy). Server only. | `AssignmentService` |
 
 Supabase Auth keeps each account's `user_metadata` (`first_name`, `last_name`, `role` from sign-up) and `app_metadata.user_row_id` (the link to `USER`).
 
@@ -313,13 +334,15 @@ Supabase Auth keeps each account's `user_metadata` (`first_name`, `last_name`, `
 | `createCourse` | POST | teacher | Creates a class owned by the caller. |
 | `StudentList` | GET | teacher | Lists all student accounts. |
 | `enrollStudent` / `unenrollStudent` | POST | teacher | Only for the caller's own class. |
-| `createAssignment` | POST | teacher | Description plus an optional PDF/DOCX problem statement, rubric and instructor instructions (10 MB each), for the caller's own class. |
+| `createAssignment` | POST | teacher | Description plus an optional PDF/DOCX problem statement, rubric and instructor instructions (10 MB each) and an optional `config.json` (assignment-config/1.0, validated), for the caller's own class. |
 | `assignmentFile` | POST | teacher, student | A 5-minute link to the file. Only for the class's teacher or its enrolled students. `KIND: "instructions"` is teacher only (students get 403). |
 | `assignmentProgress` | POST | teacher | Path A / Path B progress per student for each assignment in the caller's own class, and which assignments have instructions. |
-| `createSubmission` | POST | student | Saves uploaded text (up to 200 KB). The student must be enrolled. |
+| `pathbSettings`, `pathbReview`, `pathbComment`, `pathbOverride`, `pathbTerminate`, `pathbReopen`, `pathbExport` | POST | teacher (own class) | Path B instructor controls (`PathBInstructor.py`); every action is logged with actor `teacher:<id>`. See API doc §5.9. |
+| `createSubmission` | POST | student | Saves uploaded text (up to 200 KB) and evaluates it (reply adds `ROUTE`, `EVALUATIONID`). The student must be enrolled. Empty/binary files: `400` (REJECTED, not an attempt); a file identical to the student's last version: `409`. |
 | `startAIConversation` | POST | student | Checks the submission (Path A / B), then starts the tutor on it, or resumes the saved one. Owner only. Replies include `PATH`, `STATUS`, `TIER`. |
 | `sendAIMessage` | POST | student | One chat turn (Path B replies go through the hint validator). Owner only. Up to 4,000 characters per message, and a 50,000-token budget per conversation. |
-| `routeSubmission` | POST | evaluator / test clients | Runs the WS2 router (`Router/router_endpoint.py`) on the given results (`submissionID`, `uploadValid`, `compileStatus`, `errorStatus`, `testsPassed`, `testsTotal`, `threshold`) and returns `PASS` / `FAIL` / `MANUAL_REVIEW` / `REJECTED`. Except for `REJECTED`, it also creates or updates the `Review_Sessions` row (PASS → path A, FAIL → B, MANUAL_REVIEW → instructor/escalated). **No ownership check** (see [11](#11-known-issues-and-next-steps)). |
+| `submitEvaluation` | POST | Team 1's evaluator (**TCP only**) | Stores an `eval-record/1.0` after validating it and checking the submission, assignment and `source_hash`. Idempotent per `evaluation_id`. |
+| `routeSubmission` | POST | evaluator / test clients (**TCP only**) | Runs the WS2 router (`Router/router_endpoint.py`) on the given results (`submissionID`, `uploadValid`, `compileStatus`, `errorStatus`, `testsPassed`, `testsTotal`, `threshold`) and returns `PASS` / `FAIL` / `MANUAL_REVIEW` / `REJECTED`. Except for `REJECTED`, it also creates or updates the `Review_Sessions` row (PASS → path A, FAIL → B, MANUAL_REVIEW → instructor/escalated). Refused (`403`) over the browser WebSocket. |
 | `sessionInfo` | GET | student | The caller's session for `SUBMISSIONID`. Owner only (403 otherwise). |
 | `updateSession` | POST | student | Changes `current_question`, `retry_number`, `status` or `questions` on the caller's session. Owner only. |
 | `recordAnswer` | POST | student | Appends `{QUESTION, ANSWER, SCORE 1–5}` to the caller's session `scores`. Owner only. |
@@ -366,9 +389,12 @@ Built from the team's design: the state model and failed-submission trace in `Do
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Checked: upload + open chat
-    Checked --> PathA: no issues
-    Checked --> Tier1: issues (first one only)
+    [*] --> Checked: upload (evaluator + router) + open chat
+    Checked --> PathA: PASS
+    Checked --> Manual: MANUAL_REVIEW (not just missing tests) or intake refused or AI check failed
+    Checked --> PathA: no test results, AI check finds no issues
+    Checked --> Tier1: no test results, AI check finds issues
+    Checked --> Tier1: FAIL (first failing requirement only)
     Tier1 --> Tier2: re-upload, same issue
     Tier2 --> Tier3: re-upload, same issue
     Tier3 --> Escalated: re-upload, same issue
@@ -382,13 +408,26 @@ stateDiagram-v2
     Escalated --> PathA: everything fixed
 ```
 
-1. **The check** (`AIService._check`, prompt `PathB.CHECK_RULES`). When a submission's chat is first opened, a private Claude call reads the description, problem statement, rubric, **instructor instructions** and the code, and returns JSON: a list of issues (concept, rubric criterion, the teacher's defect code if any, a plain-words symptom, the teacher's pre-written hints for it if any). It judges required behavior only: missing comments or documentation are "warnings" that never block, matching the router rule that minor issues pass with a warning. **This is a stand-in for Team 1's evaluator**, which isn't connected yet; when it is, replace `_check`, and the ladder keeps working since it only needs the issue list. If the check fails, the student gets the general tutor (`PATH: "TUTOR"`) and is never marked wrong.
-2. **Re-tests.** A new upload of the same assignment continues from the student's latest checked version: the previous issues go into the check, which says which are still present. Each chat stores its state, so there are no schema changes.
-3. **The tutor in Path B** gets only the current issue (concept, symptom, and the teacher's hint for the current level), the level's rule (1: concept nudge, 2: focused question, 3: the kind of change needed), and strict no-code / no-location / no-fix rules. It tells the student to fix and re-upload. Once escalated, it gives no new hints.
-4. **The hint validator** checks every Path B reply. If it blocks a reply, Claude is asked again (up to 2 times) with the broken rule named, and then a pre-written level hint is used. Every result is logged in the state, and the teacher sees the count (`BLOCKEDHINTS`).
-5. **Who sees what.** Students: the problem statement, the rubric, their path and hint level. Never the instructor instructions, the issue list or defect codes. The tutor's chat prompt: everything the student can see, plus the current issue. The instructor instructions go **only** to the private check. Teachers: everything, in Student Progress.
+1. **Evaluation (deterministic, no AI).** On upload, `EvaluationService` runs the mock evaluator (`Evaluator/mock_evaluator.py`) and the router and saves an **`eval-record/1.0`** ([schema](Contracts/eval-record-1.0.schema.json)) on `Review_Sessions`. The mock evaluator **never runs student code**: `ast.parse` finds syntax errors, prohibited imports/calls and static-rule violations (e.g. "no lists"), and I/O test results are **replayed** from `Datasets/*/results.json` for frozen specimens (matched by normalized sha256). A file with no recorded result, an assignment with no `config.json`, or a prohibited action goes to **MANUAL_REVIEW**. Team 1's sandboxed evaluator replaces the mock by posting real records with `submitEvaluation` (TCP only).
+2. **Routing and intake.** When the chat opens, `AIService._route` reads the record (re-evaluating if the file or the tests changed). PASS → Path A. MANUAL_REVIEW **because there are no test results** (`TEST_SUITE_MISSING`, or `NO_RECORDED_RESULT`; `PathB.needs_ai_check`) → the **AI check** (`AIService._check`, prompt `PathB.CHECK_RULES`, sees the instructor instructions) judges the program: no issues → Path A, issues → Path B at level 1 with the same ladder, validator and answer scoring. Issue keys are `ai-<version>-<n>`; on a re-upload the AI's `same_as` keeps a previous issue's key so the ladder climbs. The state is marked `judged_by: "ai"` (replies carry `JUDGEDBY: "AI"` and no `TESTS`/`EVIDENCE`), and the `Review_Sessions` row's `path`/`status` follow it (its `route` stays MANUAL_REVIEW). Other MANUAL_REVIEW, or an unreadable AI reply → `PATH: "MANUAL"` (the teacher reviews; the tutor may not judge correctness). FAIL → `PathBIntake.accept` checks the record (fields, route, student, submission, assignment version, source hash); a refusal (`INTAKE_*`) also goes to MANUAL. Then `PathBIntake.issues_from_record` makes one issue per **failing requirement** (most failing tests first). Hidden tests reach no prompt: only visible test evidence and a count of hidden failures.
+3. **Classification (deterministic).** `Classifier.classify` puts every evaluated version in one category of the versioned taxonomy [policy/taxonomy.json](../Server/policy/taxonomy.json) (`file_format`, `syntax_compile`, `runtime`, `logical_test`, `requirement`, `quality_style`, `security`, `uncertain`) by fixed rules on the evaluation record; each Path B issue gets one too. The AI never assigns a category. Measured on the frozen set: 25/25 (`test_contract.py`).
+4. **The diagnosis** (`AIService._diagnose`, prompt `PathB.DIAGNOSE_RULES`). A private Claude call reads the description, problem statement, rubric, **instructor instructions** (team decision 2026-12-07: kept), the failing requirements and the code, and **words** each issue (concept, plain-words symptom, defect code, the teacher's hints). It can't add, drop or reorder issues, and it never decides correctness: a reply saying "no issues" is ignored. If it fails, the issue is worded from the requirement text and the config's hints, and Path B continues. It also returns a **confidence** (0–1) and whether the evidence fits the program (`evidence_consistent`). `PathB.mark_uncertainty`: confidence below `PathB.CONFIDENCE_THRESHOLD` (0.6, or the config's `policy.confidence_threshold`), or no usable reply, marks the issue **uncertain** (shown to the student and the teacher; hints continue). Evidence the AI says can't come from the program marks it **inconclusive**: the student is escalated to the teacher at once (event `inconclusive`, no hints).
+5. **Level 0 evidence** (`PathB.evidence`, the "What the checks found" panel in the chat): the category in plain words, checks passed, the requirement being worked on, Python's syntax error and line, runtime error names, and for **visible** tests the input, expected output and the program's output. Hidden tests appear only as a count. Never the config, defect codes, outcomes or instructions.
+6. **Re-tests.** Issue identity is the **requirement id**, so the **tests** decide whether the current issue is still there after a re-upload: still failing → one level up; passing → next requirement at level 1; all passing → Path A. An identical re-upload is refused (`409`), so it can't count as an attempt.
+7. **The tutor in Path B** gets only the current issue (concept, symptom, and the teacher's hint for the current level), the level's rule (1: concept nudge, 2: focused question, 3: the kind of change needed), and strict no-code / no-location / no-fix rules. It tells the student to fix and re-upload. Once escalated, it gives no new hints.
+8. **The hint validator** checks every Path B reply. If it blocks a reply, Claude is asked again (up to 2 times) with the broken rule named, and then a pre-written level hint is used. Every result is logged in the state, and the teacher sees the count (`BLOCKEDHINTS`).
+9. **Scoring the student's answers** (`AnswerScorer.py`, rubric [policy/answer_rubric.json](../Server/policy/answer_rubric.json), guide P2-FR-07). In an active Path B chat, when the tutor's last message asked a question, the student's reply is scored by a separate private Claude call: `kind` (answer / own question / other) and, for answers, **0** no reasoning, **1** partial, **2** explains the cause, plus the rubric row, a listed misconception if any, and a rationale for the teacher. The code and instructions aren't sent. A config requirement may add `key_ideas` and `misconceptions`. `PathB.apply_score` gives the tutor a private directive for that one reply: **2** → confirm and ask for a fix + re-upload; **0/1** → one more question at the same level; after `policy.max_questions_per_level` (default 3) answers at a level → ask for a re-upload. An unreadable scorer reply leaves the answer **unscored** (it counts only toward the question limit). Scores never change the path, level or grade, and students never see them. Each reply is logged as a `question_answered` event; Student Progress shows `answers: last x/2, best y/2`.
+10. **Instructor controls** (`PathBInstructor.py`, guide P2-FR-13). Teacher-only, own class only, each action logged in `PathB_Events` with actor `teacher:<id>`.
+    - **Settings** (Assignment Setup → Settings): `max_tier` (1–3), `max_questions_per_level` (1–10), `confidence_threshold` (0–1). Saved as `<course>/private/<aid>/<time>-pathb-settings.json`; they override the config's `policy` block **without changing the config** (so the assignment version and test suite stay the same). Order: defaults < config policy < saved settings (`PathBInstructor.effective_policy`). They apply to new uploads and chats.
+    - **Review** (Student Progress → Review): the latest version's issues, scored answers, and a timeline of every event across the student's versions.
+    - **Comment**: a note shown in the student's chat ("From your instructor").
+    - **Override**: set the hint level and/or status (active / escalated) of the latest Path B state; **a reason is required**.
+    - **Close / Reopen**: a closed session gets no tutor replies (`sendAIMessage` → 409); new uploads are still evaluated and keep the closure and the notes (`PathB.carry_instructor`) until reopened.
+    - **Export** (JSON / CSV): every version (evaluation record, state, chat messages), every event, and the settings of an assignment.
+    These change the latest version that has a chat; if the student hasn't opened the tutor yet, the reply is 409.
+11. **Who sees what.** Students: the problem statement, the rubric, their path, hint level and the Level 0 evidence. Never the instructor instructions, the config, hidden tests, the issue list or defect codes. The tutor's chat prompt: everything the student can see, plus the current issue. The instructor instructions go **only** to the private diagnosis. Teachers: everything, in Student Progress.
 
-**Settings** (placeholders until the sponsor decides): `PathB.MAX_TIER = 3` hint levels before escalation, `HintValidator.MAX_RETRIES = 2`.
+**Settings** (placeholders until the sponsor decides): `PathB.MAX_TIER = 3` hint levels before escalation (a config's `policy.max_tier` overrides it per assignment), `HintValidator.MAX_RETRIES = 2`.
 
 ---
 
@@ -414,13 +453,21 @@ Use this table for the sprint review and the product backlog. **Status:** ✅ do
 | WS3 AI | AI tutor chat on a submission | ✅ | Claude (Anthropic API) |
 | | Tutor uses the assignment and rubric | ✅ | |
 | | Instructor instructions upload (private to the teacher) | ✅ | Students get 403; only the private check reads them |
-| | Path A / Path B routing | 🟡 | Works end to end; the pass/fail decision is an AI check standing in for Team 1's evaluator |
+| | Path A / Path B routing | ✅ | Deterministic: mock evaluator (no execution) + router; the AI never decides |
+| | Path B intake validation (eval-record/1.0) | ✅ | `PathBIntake.py`, `test_contract.py` |
+| | Frozen dataset (3 assignments, 25 labeled cases) | ✅ | `Datasets/`, frozen 2026-12-07 |
+| | Failure taxonomy + deterministic classification | ✅ | `policy/taxonomy.json`, `Classifier.py`; 25/25 on the frozen set; taxonomy awaits sponsor approval |
+| | Level 0 evidence panel | ✅ | Visible tests in full, hidden tests as a count |
+| | Diagnosis confidence, uncertain / inconclusive handling | ✅ | Uncertain = flagged; contradictory = escalated |
+| | Rubric-scored answers to tutor questions (FR-07) | ✅ | `AnswerScorer.py`; rubric awaits instructor approval; teacher-only |
+| | Instructor controls: settings, review/timeline, comment, override, close/reopen, export (FR-13) | ✅ | `PathBInstructor.py`, `components/PathBControls.tsx` |
 | | Path B hint ladder (3 levels, one issue at a time, re-test on re-upload) | ✅ | `PathB.py`; teacher's own hints used when given |
 | | Hint validator (V1 code, V2 location, V3 fix, V5 key) | 🟡 | Rules only; V4 "right tier" not checked yet |
 | | Escalation to the instructor + Student Progress tab | ✅ | Shown to the teacher; no notification (email) yet |
 | | Switch to Claude | ✅ | Claude Sonnet 5.5 since Nov 12 (PR #5) |
-| WS2 Evaluator and router (Team 1) | Router v0.2 rules + 11 tests | 🟡 | `Router/`, not connected to the server |
-| | Sandboxed test runner (real grading) | ⬜ | The chat's checks are only pattern checks |
+| WS2 Evaluator and router (Team 1) | Router v0.2 rules + 11 tests | ✅ | `Router/`, used for every upload |
+| | Mock evaluator + `submitEvaluation` contract | ✅ | `Evaluator/`; static checks + replay, no code execution |
+| | Sandboxed test runner (real grading) | ⬜ | Team 1. Until then, only frozen specimens get test results |
 | WS4 Review sessions | Scored understanding questions, retry, escalation | ⬜ | Was only in the old simulated prototype |
 | Admin | Accounts, services, audit, backups screens | ⬜ | Was only in the old simulated prototype |
 | Platform | Deployment (non-localhost) | ⬜ | Everything binds to 127.0.0.1 |
@@ -478,6 +525,12 @@ For a richer demo, use the `Docs/Test/Test 2` packet: upload `Quiz Score Summary
 
 ### 10.5 Test evidence
 
+**2026-12-10, instructor controls (Step 4): `Server/e2eTest.py` 53/53 checks passed**, offline `test_pathB` 30/30 + `test_contract` 18/18, router 11/11, frozen dataset unchanged. New checks: settings show the config's policy; `max_tier: 7` refused; saving `max_questions_per_level: 2`; the student can't call `pathbSettings`, `pathbExport` or `pathbOverride` (403); a comment appears in the student's chat; an override without a reason is refused, with a reason it moves level 1 → 2; a closed session refuses chat (409) and reopens; the review timeline has system and instructor events; the export has all 3 versions and a CSV of 16 events.
+
+**2026-12-09, scored answers (Step 3): `Server/e2eTest.py` 41/41 checks passed**, offline `test_pathB` 28/28 + `test_contract` 18/18, router 11/11, frozen dataset unchanged. New checks: after the tutor's question, the student's explanation ("the count goes up for every number, even 110…") was scored **2** (`explains_cause`) and logged as `question_answered` with a rationale; the earlier "just tell me" message was logged as `other` (not scored); the tutor's next reply confirmed and asked for a re-upload, passed the hint validator, and showed no score.
+
+**2026-12-09, deterministic evaluation + Level 0 (Steps 1–2): `Server/e2eTest.py` 39/39 checks passed**, offline `test_pathB` + `test_contract` 40/40, router 11/11, on branch `pathb-conformance`, real Supabase project and Claude Sonnet 5.5, with no database errors after `setup_pathb.sql`. New checks: the no-config assignment goes to MANUAL_REVIEW; q01 → Path B level 1 with 4/8 tests; Level 0 evidence (category, REP-R2, visible test T1) with no hidden expected output; q02 → level 2; an identical re-upload is refused (409); q03 → next requirement at level 1; q04 → Path A resolved; the browser can't call `routeSubmission` / `submitEvaluation` (403). Live diagnosis on q01 was not marked uncertain.
+
 **2026-12-02, Path B and instructor instructions: `Server/e2eTest.py` 30/30 checks passed** (the 17 earlier checks plus 13 new ones) and **`test_pathB.py` 12/12**, on branch `portal-dashboard-ai-tutor`, with the real Supabase project and Claude Sonnet 5.5. The new checks use the `Docs/Test/Test 2` packet (Quiz Score Summary):
 
 | Area | Checks |
@@ -516,16 +569,16 @@ What the test does **not** cover: the screens themselves (it calls the server th
 | Security | Anyone can sign up as a **teacher**. | A student could create classes. Fix: approval by an admin, or an invite code. |
 | Security | GET lookups (`userInfo`, `getCourseInfo`, `AssignmentInfo`, `Enrollement`) don't check permissions. | Any signed-in user can read any class or assignment by id. |
 | Security | The TCP port (8342) trusts the `USERID` it is sent. | Only local test clients should use it; never expose it. |
-| Security | `routeSubmission` takes the test results from the caller and doesn't check who owns the submission. | Any signed-in browser could write a PASS session for any submission id. Low impact for now (nothing reads `Review_Sessions` yet), but once it drives the tutor it should only be called by the evaluator on the server side. |
 | Data | Upload history lives in the browser's local storage. | On a new device, the dashboard shows "not uploaded" (the files are still on the server). |
 | Data | No title or due-date columns on `ASSIGNMENT`. | Assignments are labeled by their description. |
 | AI | Scanned PDFs have no text. | The tutor can't read them; the teacher is warned at upload. |
 | AI | The tutor refuses to write the fix, but its hints can name the exact line or operator to change (seen in the Nov 12 test). | Path B replies now go through the hint validator and the tier rules. Path A and general-tutor replies are not validated. |
-| AI | **The pass/fail decision is made by an AI check**, a stand-in for Team 1's evaluator. The router contract says "the AI never decides correctness". | A wrong check sends a student down the wrong path. The student is never shown a grade, and the teacher sees everything in Student Progress. Replace `AIService._check` with the real evaluator (next step 2). |
-| AI | The **instructor instructions (which may contain the reference solution) are sent to the private check**. The v1 requirements say "the reference solution never goes to the AI". The test packets only require that it stays out of the "live learner/AI context", which is how it is built: it never reaches the student's chat. | **Team decision needed.** To follow the v1 rule strictly, pass `instructions_text=None` to `AIService` in `SocketServer.py`. |
+| Evaluation | **No student code runs on the server** (team decision 2026-12-07), so the mock evaluator only has test results for the frozen specimens in `Datasets/`. Any other upload with valid syntax has no test results (`EVALUATOR_ERROR`, `NO_RECORDED_RESULT`), so the AI check judges it (since 2026-12-10). Syntax errors and prohibited actions are found for any file. | Live demos must use the frozen specimens. Fixed when Team 1's sandboxed evaluator posts records with `submitEvaluation`. |
+| Evaluation | An assignment created without a `config.json` has no test suite. | Its uploads are judged by the private AI check (decision changed 2026-12-10; was MANUAL_REVIEW). The record still says MANUAL_REVIEW / `TEST_SUITE_MISSING`, so it is clear no tests ran. |
+| AI | The **instructor instructions (which may contain the reference solution) are sent to the private diagnosis**. | **Team decision 2026-12-07: keep it.** They never reach the student's chat. To change it, pass `instructions_text=None` to `AIService` in `SocketServer.py`. |
 | AI | The `Docs/Test` **rubrics contain the Path B hint ladder and defect codes**, and students can open the rubric. | The hints are questions, not answers, but students can read them ahead of time. Teachers who want them hidden should put the hint ladder in the instructor instructions instead: the check copies the teacher's hints from either file. |
 | AI | Hint validator V4 ("no more help than the current tier") is only in the prompt. | Level 2 hints can be quite pointed (e.g. "which of the two variables is updated only when a score is acceptable"). A second Claude call could judge the tier. |
-| Product | A re-upload is only re-checked when the student opens its chat. | Student Progress shows uploads that haven't been checked as "not checked yet". |
+| Product | A re-upload is evaluated at upload time, but the Path B **state** (hint level) is only computed when the student opens its chat. | Student Progress shows those uploads as "not checked yet". |
 | Product | Escalation shows on the teacher's dashboard only. | No email or notification yet. |
 | AI | Extracted-text cache is in memory. | Resets when the server restarts (it just downloads the text again). |
 | Product | Classes and assignments can't be edited or deleted. | Use the Supabase dashboard for now. |
@@ -541,7 +594,7 @@ More server-specific issues are listed in `Docs/Server_API_Documentation.md` §8
 Roughly in priority order:
 
 1. **A submissions-list request** (submissions by assignment and by student). It unlocks cross-device upload history, the teacher's Records and Reports tabs, and a submission count on the Overview.
-2. **Connect the grader and router:** run uploads through Team 1's evaluator and `Router/router_endpoint.py`, and use the result in place of the AI check in `AIService._check`. Path A / Path B routing, the hint ladder and Student Progress already work from its output.
+2. **Connect Team 1's sandboxed evaluator** through `submitEvaluation` (TCP, `eval-record/1.0`). The mock evaluator, router, intake, hint ladder and Student Progress already work from that record. Then continue with [PathB_Conformance_Plan.md](PathB_Conformance_Plan.md) Steps 2-11.
 3. **Hint validator V4** (right tier), and decide the open settings with the sponsor: hint levels before escalation (`MAX_TIER`), retries (`MAX_RETRIES`), and whether the instructor instructions may go to the check.
 4. **Teacher approval** for teacher accounts, and **permission checks on the GET lookups**.
 5. **Edit and delete** for classes and assignments; add due dates.
@@ -556,6 +609,12 @@ Add new entries at the top. Keep each one to one or two lines and link to the fi
 
 | Date | Change |
 |---|---|
+| 2026-12-10 | **Architecture diagrams updated** to the current server: [System_Block_Diagram](Architecture/System_Block_Diagram.png) and [Server_Architecture](Architecture/Server_Architecture.png) (WebSocket bridge, services, Evaluator/Router, Path B modules, Claude). SVG sources and [make_diagrams.py](Architecture/make_diagrams.py) are in `Docs/Architecture/`. Docs only. |
+| 2026-12-10 | **The AI judges again when there are no test results** (reverses Conformance Plan decision 3). MANUAL_REVIEW caused by a missing test suite (`TEST_SUITE_MISSING`) or no recorded result (`NO_RECORDED_RESULT`) now runs the private AI check (`PathB.CHECK_RULES` / `build_check_message` / `parse_check` / `needs_ai_check`, `AIService._check`) → Path A or Path B, marked `judged_by: "ai"` / `JUDGEDBY`; the `Review_Sessions` path/status follow it (`AIService._sync_session`). Prohibited actions, evaluator crashes and an unreadable AI reply still go to MANUAL. Chat and Student Progress say "judged by the AI" instead of test counts. Tests: offline `test_pathB` + `test_contract` 51/51; e2e check for the no-config assignment now expects Path B (not run yet). |
+| 2026-12-10 | **Instructor controls** (Conformance Plan Step 4; guide P2-FR-13). New [PathBInstructor.py](../Server/PathBInstructor.py) with routes `pathbSettings`, `pathbReview`, `pathbComment`, `pathbOverride` (reason required), `pathbTerminate` / `pathbReopen`, `pathbExport` (JSON + CSV); all teacher-only and logged with the teacher as actor. Settings saved next to the config (`-pathb-settings.json`) and used by `AIService._policy`. Replies carry `NOTES` and `CLOSED`; a closed chat returns 409; notes and closure carry to new uploads. Dashboard: Settings per assignment, Review panel per student, Export buttons ([PathBControls.tsx](../student-portal/src/components/PathBControls.tsx)); chat: "From your instructor" panel. Config validator: `policy.max_tier` now 1–3 (the tutor has wording for 3 levels), `confidence_threshold` 0–1. `DataBaseHandler.eventsForAssignment`. No SQL changes. Tests: offline 30/30 + 18/18, e2e 53/53. |
+| 2026-12-09 | **Rubric-scored answers** (Conformance Plan Step 3; guide P2-FR-07). New [AnswerScorer.py](../Server/AnswerScorer.py) + [policy/answer_rubric.json](../Server/policy/answer_rubric.json) (0/1/2). `AIService.send_message` scores Path B replies to tutor questions and adds a private one-turn directive (`PathB.apply_score`); `question_answered` events; config adds optional `requirements[].key_ideas` / `misconceptions` and `policy.max_questions_per_level` (validated); Student Progress shows `ANSWERS`. One extra Claude call per scored message. Tests: offline 28/28 + 18/18, e2e 41/41. |
+| 2026-12-09 | **Failure taxonomy, Level 0 evidence, diagnosis uncertainty** (Conformance Plan Step 2; guide P2-FR-02, P2-FR-03). New [policy/taxonomy.json](../Server/policy/taxonomy.json) + [Classifier.py](../Server/Classifier.py) (deterministic categories, 25/25 on the frozen set). The diagnosis returns confidence and evidence consistency: low confidence → "uncertain" flag; contradictory → escalated (`inconclusive`). Replies carry `EVIDENCE` (Level 0), shown in the chat's "What the checks found" panel; Student Progress shows category, AI confidence and flags. `classification` events logged. **`setup_pathb.sql` rewritten** to also add the WS4 columns to an older `Review_Sessions` table (this project's had only 4 columns) and reload the API schema. Tests: offline 40/40, e2e 39/39 (2026-12-09, real Supabase + Claude). |
+| 2026-12-07 | **Deterministic evaluation replaces the AI pass/fail check** (Conformance Plan Step 1; guide P2-FR-01, P2-FR-09). New `Evaluator/` (eval-record/1.0, assignment config, `ast.parse` static checks, replay of recorded results; **no student code runs**), `EvaluationService.py` (evaluate every upload, store the record, `submitEvaluation` for Team 1), `PathBIntake.py` (record validation, issues from failing requirements). Path B issue identity is now the requirement id; the AI only words issues (`DIAGNOSE_RULES`). New `MANUAL` path. Duplicate uploads `409`; `routeSubmission`/`submitEvaluation` are TCP only. Teacher config upload; test counts in chat and Student Progress. Frozen dataset v1.0 in `Datasets/` (3 assignments, 25 cases, incl. new SUM-03 packet). **Run [setup_pathb.sql](../Server/setup_pathb.sql).** Tests: `test_contract.py` 16/16, `test_pathB.py` 17/17, router 11/11; e2e updated, not yet run. |
 | 2026-12-03 | **Merged every open GitHub branch into `portal-dashboard-ai-tutor`.** `login-cleanup`: removed the placeholder text on the sign-in pages. `session-state-progress`: WS4 review sessions (`routeSubmission`, `sessionInfo`, `updateSession`, `recordAnswer`, `Review_Sessions` table and `setup_review_sessions.sql`, `check_session_state.py`). Its own WebSocket listener was left out because `WebSocketServer.py` already serves 8343 (with login); the session requests were added to `USER_SCOPED_*`, and `check_session_state.py` now runs over TCP 8342. `router-wire-up` / `router-v2` / `router-route-submission`: earlier versions of `routeSubmission`, so only `testRouteClient.py` was kept. `faith-chatbox-integration`: its JSX chatbox and bridge were replaced by `ChatBox.tsx` + `WebSocketServer.py`, so only `student-portal/.env.example` was kept (WS variable renamed to `VITE_SERVER_WS_URL`). |
 | 2026-12-03 | **Fixed `WinError 10035` with two browsers open.** All request threads shared one Supabase client (HTTP/2, not thread safe), so simultaneous requests failed ("Your classes couldn't be loaded: Internal Server error: [WinError 10035]…"). `DataBaseHandler.supabase` now gives each thread its own client ([DataBaseHandler.py](../Server/DataBaseHandler.py)). Stress test, 24 threads × 3 rounds: 46 of 72 failed before, 0 after. |
 | 2026-12-03 | **`USER.AUTH_ID`** (added in Supabase: uuid, unique, foreign key to `auth.users` with ON DELETE CASCADE). `AuthService` finds a login's row by `AUTH_ID` first, then claims an older `app_metadata` link, then creates a row with `AUTH_ID`; `createTestUser.py` creates the login first and the row with `AUTH_ID`; `linkAuthUser.py` moves `AUTH_ID`. Fixes the leftover rows from logins deleted in Supabase (rows 42, 43). |
@@ -587,4 +646,6 @@ Add new entries at the top. Keep each one to one or two lines and link to the fi
 | `Docs/Interface.md`, `Docs/MessageDefenitions.md` | The original interface design (names differ from the final code) |
 | `Docs/Feedback_Boundaries.md`, `Docs/Hint Validator` | AI guardrail design for the hint ladder (next step) |
 | `Docs/Router_Contract_v0.2.md`, `Router/` | Team 1 router contract and code |
+| `Docs/PathB_Conformance_Plan.md` | Plan and progress for meeting the CSDP 490–495 Project 2 guide (Steps 1–11, team decisions) |
+| `Docs/Contracts/eval-record-1.0.schema.json`, `Datasets/README.md` | The shared evaluation contract; the frozen Path B dataset |
 | `Docs/Architecture/*.md` | Storage and dashboard technology decisions |

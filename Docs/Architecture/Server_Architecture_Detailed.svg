@@ -1,0 +1,261 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2800" height="2060" viewBox="0 0 2800 2060" font-family="Inter, 'Segoe UI', Arial, sans-serif">
+<title>CSDP 490 Team 2 — Server architecture</title>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#4a5568"/></marker><marker id="ahy" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c4930f"/></marker><marker id="ahw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9aa7bb"/></marker></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="40" y="68" font-size="44" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">CSDP 490 Team 2 — Server architecture</tspan></text>
+<text x="40" y="110" font-size="22" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">How a request moves from the portal or a test client through the server to the evaluator, the database and the AI tutor  ·  updated Dec 2026</tspan></text>
+<rect x="40" y="160" width="380" height="170" rx="14" fill="#fff5eb" stroke="#e2661c" stroke-width="2.5"/>
+<text x="70" y="205" font-size="26" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">Supabase Auth</tspan></text>
+<text x="70" y="242" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">sign-in · sign-up · password reset</tspan></text>
+<text x="70" y="274" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">app_metadata.user_row_id</tspan></text>
+<text x="70" y="306" font-size="17" font-weight="400" fill="#5b6577" text-anchor="start" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">links a login to its USER row</tspan></text>
+<rect x="40" y="400" width="380" height="300" rx="14" fill="#f1f4f8" stroke="#5b6b80" stroke-width="2.5"/>
+<text x="70" y="445" font-size="26" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">Student portal</tspan></text>
+<text x="70" y="478" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">React + TypeScript · browser</tspan></text>
+<text x="70" y="520" font-size="18" font-weight="400" fill="#1b2433" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">Login · Signup · Reset</tspan></text>
+<text x="70" y="550" font-size="18" font-weight="400" fill="#1b2433" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">Dashboard · TeacherDashboard</tspan></text>
+<text x="70" y="580" font-size="18" font-weight="400" fill="#1b2433" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">ChatBox · PathBControls</tspan></text>
+<text x="70" y="628" font-size="17" font-weight="400" fill="#5b6577" text-anchor="start" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">publishable key only —</tspan></text>
+<text x="70" y="654" font-size="17" font-weight="400" fill="#5b6577" text-anchor="start" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">never the secret key</tspan></text>
+<polyline points="230,400 230,332" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<text x="245" y="374" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="start" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">sign in</tspan></text>
+<rect x="40" y="760" width="380" height="290" rx="14" fill="#f1f4f8" stroke="#5b6b80" stroke-width="2.5"/>
+<text x="70" y="805" font-size="26" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">Test clients</tspan></text>
+<text x="70" y="845" font-size="17" font-weight="400" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">driver.py · testClient.py</tspan></text>
+<text x="70" y="875" font-size="17" font-weight="400" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">e2eTest.py</tspan></text>
+<text x="70" y="903" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">full teacher → student → tutor run</tspan></text>
+<text x="70" y="950" font-size="22" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">Team 1 evaluator</tspan></text>
+<text x="70" y="980" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">planned · posts eval-record/1.0</tspan></text>
+<text x="70" y="1008" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">submitEvaluation</tspan></text>
+<rect x="40" y="1110" width="380" height="240" rx="14" fill="#f1f4f8" stroke="#5b6b80" stroke-width="2.5" stroke-dasharray="10 7"/>
+<text x="70" y="1155" font-size="24" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">Offline tests</tspan></text>
+<text x="70" y="1192" font-size="17" font-weight="400" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">test_pathB.py</tspan></text>
+<text x="70" y="1220" font-size="17" font-weight="400" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">test_contract.py</tspan></text>
+<text x="70" y="1248" font-size="17" font-weight="400" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">freeze_dataset.py</tspan></text>
+<text x="70" y="1290" font-size="17" font-weight="400" fill="#5b6577" text-anchor="start" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">no Supabase, no Claude:</tspan></text>
+<text x="70" y="1316" font-size="17" font-weight="400" fill="#5b6577" text-anchor="start" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">fake model + frozen dataset</tspan></text>
+<rect x="40" y="1520" width="380" height="200" rx="14" fill="#fffbe8" stroke="#d4a017" stroke-width="2.5" stroke-dasharray="10 7"/>
+<text x="70" y="1562" font-size="26" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">.env</tspan></text>
+<text x="70" y="1600" font-size="17" font-weight="400" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">SUPABASE_URL</tspan></text>
+<text x="70" y="1630" font-size="17" font-weight="400" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">SUPABASE_SECRET_KEY</tspan></text>
+<text x="70" y="1660" font-size="17" font-weight="400" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">ANTHROPIC_API_KEY</tspan></text>
+<text x="70" y="1698" font-size="16" font-weight="400" fill="#5b6577" text-anchor="start" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">server only · git-ignored</tspan></text>
+<polyline points="420,1610 558,1610" fill="none" stroke="#c4930f" stroke-width="2.5" stroke-dasharray="8 6" marker-end="url(#ahy)"/>
+<text x="490" y="1596" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="middle" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">keys</tspan></text>
+<rect x="40" y="1800" width="380" height="230" rx="14" fill="#ffffff" stroke="#cbd2dc" stroke-width="1.5"/>
+<text x="70" y="1838" font-size="20" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">Legend</tspan></text>
+<rect x="70" y="1862" width="30" height="18" rx="4" fill="#eef5ff" stroke="#2f6fdb" stroke-width="2"/>
+<text x="114" y="1877" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">server code (Server/)</tspan></text>
+<rect x="70" y="1889" width="30" height="18" rx="4" fill="#f6f1ff" stroke="#8b45e6" stroke-width="2"/>
+<text x="114" y="1904" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">AI tutor and Path B</tspan></text>
+<rect x="70" y="1916" width="30" height="18" rx="4" fill="#e8f7f7" stroke="#0e8a8a" stroke-width="2"/>
+<text x="114" y="1931" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">evaluator, router, datasets</tspan></text>
+<rect x="70" y="1943" width="30" height="18" rx="4" fill="#e9f9f1" stroke="#16976b" stroke-width="2"/>
+<text x="114" y="1958" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">database layer</tspan></text>
+<rect x="70" y="1970" width="30" height="18" rx="4" fill="#fff5eb" stroke="#e2661c" stroke-width="2"/>
+<text x="114" y="1985" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">external service</tspan></text>
+<rect x="70" y="1997" width="30" height="18" rx="4" fill="#f1f4f8" stroke="#5b6b80" stroke-width="2"/>
+<text x="114" y="2012" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">client or test</tspan></text>
+<polyline points="420,450 558,450" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)" marker-start="url(#ah)"/>
+<text x="490" y="436" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="middle" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">WS :8343</tspan></text>
+<text x="490" y="478" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="middle" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">JSON</tspan></text>
+<polyline points="560,250 422,250" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<text x="490" y="236" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="middle" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">verify token</tspan></text>
+<polyline points="420,790 593,790" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)" marker-start="url(#ah)"/>
+<text x="507" y="776" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="middle" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">TCP :8342</tspan></text>
+<text x="507" y="816" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="middle" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">JSON + \n</tspan></text>
+<rect x="560" y="160" width="840" height="340" rx="14" fill="#eef5ff" stroke="#2f6fdb" stroke-width="2.5"/>
+<text x="590" y="203" font-size="26" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">WebSocketServer.py — </tspan><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">WebSocketBridge</tspan></text>
+<text x="590" y="255" font-size="19" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">client()</tspan></text>
+<text x="760" y="255" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">ws://127.0.0.1:8343 · one worker thread per request</tspan></text>
+<text x="590" y="300" font-size="19" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">login</tspan></text>
+<text x="760" y="300" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">AuthService.login(TOKEN) → this connection's USER row</tspan></text>
+<text x="590" y="345" font-size="19" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">USERID</tspan></text>
+<text x="760" y="345" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">filled in by the server on user-scoped requests</tspan></text>
+<text x="590" y="390" font-size="19" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">TCP_ONLY</tspan></text>
+<text x="760" y="390" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">routeSubmission / submitEvaluation from a browser → 403</tspan></text>
+<text x="590" y="435" font-size="19" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">→ Server</tspan></text>
+<text x="760" y="435" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">not signed in → 401 · else Server.handle_Requests()</tspan></text>
+<rect x="560" y="560" width="840" height="880" rx="14" fill="#eef5ff" stroke="#2f6fdb" stroke-width="2.5"/>
+<text x="590" y="603" font-size="26" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">SocketServer.py — </tspan><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">Server</tspan></text>
+<rect x="595" y="625" width="640" height="90" rx="10" fill="#ffffff" stroke="#9cc0f5" stroke-width="2"/>
+<text x="620" y="660" font-size="21" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">start()</tspan></text>
+<text x="620" y="696" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">bind 127.0.0.1:8342 · listen(5) · also starts the WebSocket</tspan></text>
+<polyline points="915,715 915,743" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<rect x="595" y="745" width="640" height="90" rx="10" fill="#ffffff" stroke="#9cc0f5" stroke-width="2"/>
+<text x="620" y="780" font-size="21" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">handle_Client()</tspan></text>
+<text x="620" y="816" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">thread per client · handshake → read_message() → emit()</tspan></text>
+<polyline points="915,835 915,863" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<rect x="595" y="865" width="770" height="90" rx="10" fill="#ffffff" stroke="#9cc0f5" stroke-width="2"/>
+<text x="620" y="900" font-size="21" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">handle_Requests()</tspan></text>
+<text x="620" y="936" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">check envelope · route on METHOD (else 400) · crash → 500</tspan></text>
+<polyline points="1300,500 1300,863" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<text x="1328" y="700" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="middle" font-style="italic" transform="rotate(-90 1328 700)"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">same handler</tspan></text>
+<polyline points="760,955 760,993" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<text x="745" y="982" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="end" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">GET</tspan></text>
+<polyline points="1160,955 1160,993" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<text x="1175" y="982" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="start" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">POST</tspan></text>
+<rect x="595" y="995" width="355" height="415" rx="10" fill="#ffffff" stroke="#9cc0f5" stroke-width="2"/>
+<text x="620" y="1032" font-size="21" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">handle_get()</tspan></text>
+<text x="620" y="1068" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">GET_ROUTES (INFO, BY)</tspan></text>
+<text x="620" y="1094" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">→ getattr(db, method)(id)</tspan></text>
+<text x="620" y="1130" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">userInfo · AssignmentInfo</tspan></text>
+<text x="620" y="1156" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">getCourseInfo · Enrollement</tspan></text>
+<text x="620" y="1192" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">StudentList → TeacherService</tspan></text>
+<text x="620" y="1218" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">sessionInfo → own row only</tspan></text>
+<text x="620" y="1254" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">reportInfo → 501</tspan></text>
+<text x="620" y="1280" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">not found → 404</tspan></text>
+<text x="620" y="1306" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">DB raises → 500</tspan></text>
+<rect x="975" y="995" width="390" height="415" rx="10" fill="#ffffff" stroke="#9cc0f5" stroke-width="2"/>
+<text x="1000" y="1032" font-size="21" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">handle_post()</tspan></text>
+<text x="1000" y="1064" font-size="13" font-weight="700" fill="#2f6fdb" text-anchor="start" letter-spacing="1.2"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">STUDENT</tspan></text>
+<text x="1000" y="1088" font-size="15" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">createSubmission</tspan></text>
+<text x="1000" y="1110" font-size="15" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">startAIConversation · sendAIMessage</tspan></text>
+<text x="1000" y="1132" font-size="15" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">updateSession · recordAnswer</tspan></text>
+<text x="1000" y="1162" font-size="13" font-weight="700" fill="#2f6fdb" text-anchor="start" letter-spacing="1.2"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">TEACHER</tspan></text>
+<text x="1000" y="1186" font-size="15" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">createCourse · enroll/unenroll</tspan></text>
+<text x="1000" y="1208" font-size="15" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">createAssignment · assignmentFile</tspan></text>
+<text x="1000" y="1230" font-size="15" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">assignmentProgress</tspan></text>
+<text x="1000" y="1260" font-size="13" font-weight="700" fill="#2f6fdb" text-anchor="start" letter-spacing="1.2"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">PATH B INSTRUCTOR</tspan></text>
+<text x="1000" y="1284" font-size="15" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">pathbSettings · Review · Comment</tspan></text>
+<text x="1000" y="1306" font-size="15" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">pathbOverride · Terminate</tspan></text>
+<text x="1000" y="1328" font-size="15" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">pathbReopen · Export</tspan></text>
+<text x="1000" y="1358" font-size="13" font-weight="700" fill="#2f6fdb" text-anchor="start" letter-spacing="1.2"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">EVALUATOR · TCP ONLY</tspan></text>
+<text x="1000" y="1382" font-size="15" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">routeSubmission · submitEvaluation</tspan></text>
+<polyline points="1365,1200 1440,1200" fill="none" stroke="#4a5568" stroke-width="2.5"/>
+<polyline points="1440,222 1440,1250" fill="none" stroke="#4a5568" stroke-width="2.5"/>
+<polyline points="1440,222 1478,222" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<polyline points="1440,387 1478,387" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<polyline points="1440,567 1478,567" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<polyline points="1440,747 1478,747" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<polyline points="1440,927 1478,927" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<polyline points="1440,1250 1478,1250" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<text x="1466" y="1032" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="middle" font-style="italic" transform="rotate(-90 1466 1032)"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">calls</tspan></text>
+<rect x="1480" y="160" width="660" height="125" rx="14" fill="#f5f9ff" stroke="#5a8fe0" stroke-width="2.5"/>
+<text x="1510" y="198" font-size="22" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">TeacherService.py</tspan></text>
+<text x="1510" y="232" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">create_course · list_students · enroll · unenroll</tspan></text>
+<text x="1510" y="260" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">the teacher must own the course, else 403</tspan></text>
+<rect x="1480" y="310" width="660" height="155" rx="14" fill="#f5f9ff" stroke="#5a8fe0" stroke-width="2.5"/>
+<text x="1510" y="348" font-size="22" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">AssignmentService.py</tspan></text>
+<text x="1510" y="382" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">create_assignment · file_link · config · settings</tspan></text>
+<text x="1510" y="410" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">PDF / DOCX → assignments bucket + extracted text</tspan></text>
+<text x="1510" y="438" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">private: instructor instructions, config.json</tspan></text>
+<rect x="1480" y="490" width="660" height="155" rx="14" fill="#f5f9ff" stroke="#5a8fe0" stroke-width="2.5"/>
+<text x="1510" y="528" font-size="22" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">SubmissionService.py</tspan></text>
+<text x="1510" y="562" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">create_submission</tspan></text>
+<text x="1510" y="590" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">must be enrolled · same file as last upload → 409</tspan></text>
+<text x="1510" y="618" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">stores the file, then has it evaluated</tspan></text>
+<polyline points="1810,645 1810,668" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<rect x="1480" y="670" width="660" height="155" rx="14" fill="#f5f9ff" stroke="#5a8fe0" stroke-width="2.5"/>
+<text x="1510" y="708" font-size="22" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">EvaluationService.py</tspan></text>
+<text x="1510" y="742" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">evaluate · current_record · accept_external</tspan></text>
+<text x="1510" y="770" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">mock evaluator → eval-record/1.0</tspan></text>
+<text x="1510" y="798" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">saved to Review_Sessions · logged to PathB_Events</tspan></text>
+<rect x="1480" y="850" width="660" height="155" rx="14" fill="#f5f9ff" stroke="#5a8fe0" stroke-width="2.5"/>
+<text x="1510" y="888" font-size="22" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">PathBInstructor.py</tspan></text>
+<text x="1510" y="922" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">settings · review · comment · override</tspan></text>
+<text x="1510" y="950" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">terminate · reopen · export (CSV)</tspan></text>
+<text x="1510" y="978" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">teacher must own the assignment · reasons logged</tspan></text>
+<rect x="2220" y="160" width="540" height="125" rx="14" fill="#f1f4f8" stroke="#5b6b80" stroke-width="2.5"/>
+<text x="2250" y="198" font-size="22" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">Server/policy/</tspan></text>
+<text x="2250" y="232" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">taxonomy.json</tspan><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">  → Classifier</tspan></text>
+<text x="2250" y="260" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">answer_rubric.json</tspan><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">  → AnswerScorer</tspan></text>
+<rect x="2220" y="310" width="540" height="180" rx="14" fill="#e8f7f7" stroke="#0e8a8a" stroke-width="2.5" stroke-dasharray="10 7"/>
+<text x="2250" y="350" font-size="22" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">Datasets/  (frozen v1.0)</tspan></text>
+<text x="2250" y="386" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">3 assignments: config.json, specimens,</tspan></text>
+<text x="2250" y="414" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">recorded test results</tspan></text>
+<text x="2250" y="452" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">labels.json · FROZEN.json</tspan></text>
+<polyline points="2490,560 2490,492" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<text x="2505" y="532" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">replays</tspan></text>
+<rect x="2220" y="560" width="540" height="445" rx="14" fill="#e8f7f7" stroke="#0e8a8a" stroke-width="2.5"/>
+<text x="2250" y="600" font-size="24" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">Evaluator/ + Router/</tspan></text>
+<text x="2250" y="628" font-size="16" font-weight="400" fill="#5b6577" text-anchor="start" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">no student code runs on the server</tspan></text>
+<text x="2250" y="670" font-size="17" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">mock_evaluator.py</tspan></text>
+<text x="2250" y="695" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">upload check → config → static → replay</tspan></text>
+<text x="2250" y="734" font-size="17" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">static_check.py</tspan></text>
+<text x="2250" y="759" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">ast.parse · prohibited actions · rules</tspan></text>
+<text x="2250" y="798" font-size="17" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">replay.py</tspan></text>
+<text x="2250" y="823" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">recorded results from Datasets/</tspan></text>
+<text x="2250" y="862" font-size="17" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">router.py · router_endpoint.py</tspan></text>
+<text x="2250" y="887" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">route_decision → PASS / FAIL / MANUAL_REVIEW</tspan></text>
+<text x="2250" y="926" font-size="17" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">eval_record.py</tspan></text>
+<text x="2250" y="951" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">eval-record/1.0 · validate · source_hash</tspan></text>
+<polyline points="2140,747 2218,747" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<text x="2180" y="735" font-size="14" font-weight="400" fill="#3d4a5c" text-anchor="middle" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">evaluate()</tspan></text>
+<rect x="1480" y="1060" width="1280" height="370" rx="14" fill="#f6f1ff" stroke="#8b45e6" stroke-width="2.5"/>
+<text x="1510" y="1103" font-size="26" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">AIService.py — </tspan><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">AIService</tspan></text>
+<text x="1510" y="1150" font-size="20" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">_authorize()</tspan></text>
+<text x="1830" y="1150" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">student owns the submission and is enrolled, else 403 / 404</tspan></text>
+<text x="1510" y="1192" font-size="20" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">start_conversation()</tspan></text>
+<text x="1830" y="1192" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">first call: _route() → kickoff + first reply · later: RESUMED</tspan></text>
+<text x="1510" y="1234" font-size="20" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">_route()</tspan></text>
+<text x="1830" y="1234" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">PASS → Path A · FAIL → intake → Path B · no tests → AI check · else teacher</tspan></text>
+<text x="1510" y="1276" font-size="20" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">send_message()</tspan></text>
+<text x="1830" y="1276" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">≤ 4,000 chars · 50k-token cap → 429 · closed by teacher → 409 · scores answers</tspan></text>
+<text x="1510" y="1318" font-size="20" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">_reply()</tspan></text>
+<text x="1830" y="1318" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">Path B replies must pass HintValidator (2 retries, then a safe fallback hint)</tspan></text>
+<text x="1510" y="1360" font-size="20" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">course_progress()</tspan></text>
+<text x="1830" y="1360" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">Student Progress tab: path, hint level, escalations</tspan></text>
+<text x="1510" y="1405" font-size="17" font-weight="400" fill="#5b6577" text-anchor="start" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">CONVOID = SUBMISSIONID · one lock per conversation · fetch_text(): Supabase host only, 200 KB max · model failure → 502</tspan></text>
+<polyline points="2170,1430 2170,1488" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<text x="2185" y="1466" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">uses</tspan></text>
+<rect x="1580" y="1490" width="380" height="120" rx="12" fill="#fbf8ff" stroke="#b48af0" stroke-width="2"/>
+<text x="1602" y="1526" font-size="19" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">PathBIntake.py</tspan></text>
+<text x="1602" y="1558" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">validates the FAIL record before Path B</tspan></text>
+<text x="1602" y="1584" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">failing tests → Path B issues</tspan></text>
+<rect x="1980" y="1490" width="380" height="120" rx="12" fill="#fbf8ff" stroke="#b48af0" stroke-width="2"/>
+<text x="2002" y="1526" font-size="19" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">PathB.py</tspan></text>
+<text x="2002" y="1558" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">hint ladder: levels 1–3, then escalate</tspan></text>
+<text x="2002" y="1584" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">diagnosis, AI-check, Path A/B prompts</tspan></text>
+<rect x="2380" y="1490" width="380" height="120" rx="12" fill="#fbf8ff" stroke="#b48af0" stroke-width="2"/>
+<text x="2402" y="1526" font-size="19" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">HintValidator.py</tspan></text>
+<text x="2402" y="1558" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">every Path B hint: no code, no line</tspan></text>
+<text x="2402" y="1584" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">numbers, no fixes, no defect codes</tspan></text>
+<rect x="1580" y="1630" width="380" height="120" rx="12" fill="#fbf8ff" stroke="#b48af0" stroke-width="2"/>
+<text x="1602" y="1666" font-size="19" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">Classifier.py</tspan></text>
+<text x="1602" y="1698" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">eval record → issue category</tspan></text>
+<text x="1602" y="1724" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">taxonomy from policy/</tspan></text>
+<rect x="1980" y="1630" width="380" height="120" rx="12" fill="#fbf8ff" stroke="#b48af0" stroke-width="2"/>
+<text x="2002" y="1666" font-size="19" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">AnswerScorer.py</tspan></text>
+<text x="2002" y="1698" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">scores Path B answers 0–2</tspan></text>
+<text x="2002" y="1724" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">rubric from policy/</tspan></text>
+<rect x="2380" y="1630" width="380" height="120" rx="12" fill="#fbf8ff" stroke="#b48af0" stroke-width="2"/>
+<text x="2402" y="1666" font-size="19" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">AgentInterface.py · Teacher</tspan></text>
+<text x="2402" y="1698" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">system prompt · kickoff · history</tspan></text>
+<text x="2402" y="1724" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">respond_checked() → complete()</tspan></text>
+<rect x="560" y="1520" width="840" height="190" rx="14" fill="#e9f9f1" stroke="#16976b" stroke-width="2.5"/>
+<text x="590" y="1562" font-size="26" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">DataBaseHandler.py</tspan></text>
+<text x="1370" y="1562" font-size="16" font-weight="400" fill="#5b6577" text-anchor="end" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">used by every service</tspan></text>
+<text x="590" y="1598" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">getUser · getUserByAuth · getCoursebyId · getCourseByTeacher</tspan></text>
+<text x="590" y="1624" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">getAssignment(ByCourse) · getEnrollmentBy… · getSubmission(s…)</tspan></text>
+<text x="590" y="1650" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">get / create / updateAIConversation · get / save / updateSession</tspan></text>
+<text x="590" y="1676" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">logEvent → PathB_Events · eventsFor · countAttempts · one()</tspan></text>
+<polyline points="760,1410 760,1518" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<text x="775" y="1478" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">getattr(db, method)(id)</tspan></text>
+<polyline points="1480,1395 1425,1395 1425,1580 1402,1580" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<polyline points="980,1710 980,1798" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<text x="995" y="1760" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="start" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">supabase-py</tspan></text>
+<rect x="560" y="1800" width="840" height="210" rx="14" fill="#fff5eb" stroke="#e2661c" stroke-width="2.5"/>
+<text x="590" y="1842" font-size="26" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">Supabase Postgres</tspan></text>
+<text x="590" y="1880" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">USER · COURSE · Enrollment · ASSIGNMENT · Submission</tspan></text>
+<text x="590" y="1910" font-size="18" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">AI_Conversations · Review_Sessions · PathB_Events</tspan></text>
+<text x="590" y="1952" font-size="16" font-weight="400" fill="#5b6577" text-anchor="start" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">service role key — bypasses Row Level Security, so the server's own checks decide access</tspan></text>
+<polyline points="1400,1650 1440,1650 1440,1905 1478,1905" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<text x="1462" y="1780" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="middle" font-style="italic" transform="rotate(-90 1462 1780)"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">storage</tspan></text>
+<polyline points="1520,1430 1520,1798" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<text x="1546" y="1615" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="middle" font-style="italic" transform="rotate(-90 1546 1615)"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">HTTPS GET submission file</tspan></text>
+<rect x="1480" y="1800" width="660" height="210" rx="14" fill="#fff5eb" stroke="#e2661c" stroke-width="2.5"/>
+<text x="1510" y="1842" font-size="26" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">Supabase Storage</tspan></text>
+<text x="1510" y="1880" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">submissions/</tspan><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">  student uploads (text)</tspan></text>
+<text x="1510" y="1910" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">assignments/</tspan><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">  sheet, rubric + extracted .txt</tspan></text>
+<text x="1510" y="1940" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">…/private/</tspan><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">  instructions, config.json</tspan></text>
+<text x="1510" y="1980" font-size="16" font-weight="400" fill="#5b6577" text-anchor="start" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">private buckets · 5-minute signed links for viewing</tspan></text>
+<polyline points="2570,1750 2570,1798" fill="none" stroke="#4a5568" stroke-width="2.5" marker-end="url(#ah)"/>
+<text x="2585" y="1780" font-size="16" font-weight="400" fill="#3d4a5c" text-anchor="start" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">SDK</tspan></text>
+<rect x="2220" y="1800" width="540" height="210" rx="14" fill="#fff5eb" stroke="#e2661c" stroke-width="2.5"/>
+<text x="2250" y="1842" font-size="26" font-weight="700" fill="#1b2433" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">Anthropic API</tspan></text>
+<text x="2250" y="1880" font-size="18" font-weight="400" fill="#1b2433" text-anchor="start"><tspan font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">claude-sonnet-5-5</tspan></text>
+<text x="2250" y="1912" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">tutor replies · Path B diagnosis</tspan></text>
+<text x="2250" y="1940" font-size="17" font-weight="400" fill="#3d4a5c" text-anchor="start"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">AI check · answer scoring</tspan></text>
+<text x="2250" y="1980" font-size="16" font-weight="400" fill="#5b6577" text-anchor="start" font-style="italic"><tspan font-family="Inter, 'Segoe UI', Arial, sans-serif">every call goes through Teacher.complete()</tspan></text>
+</svg>
