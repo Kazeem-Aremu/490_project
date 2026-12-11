@@ -1,0 +1,70 @@
+{
+  "assignmentID": "CSDP490-LAB-07",
+  "title": "Grade statistics",
+  "threshold": 4,
+  "minComments": 1,
+  "timeLimitSeconds": 5,
+  "memoryLimitMB": 256,
+  "runHints": [
+    "Read the error message at the bottom first. It names the line.",
+    "Walk through your loop with one short list and check whether anything changes the variable the loop is testing.",
+    "Compare your function header with the assignment sheet, character by character."
+  ],
+  "tests": [
+    {
+      "name": "average of four grades",
+      "function": "average",
+      "args": [[80, 90, 100, 70]],
+      "expect": 85.0,
+      "criterion": "average returns the mean of the list",
+      "defect": "AVG",
+      "hints": [
+        "Check what you are dividing by.",
+        "Which of these gives the mean? (a) sum of the grades, (b) sum divided by how many there are, (c) the largest grade",
+        "Use sum(grades) / len(grades)."
+      ]
+    },
+    {
+      "name": "average of one grade",
+      "function": "average",
+      "args": [[95]],
+      "expect": 95.0,
+      "criterion": "average works on a one-item list",
+      "defect": "AVG1"
+    },
+    {
+      "name": "empty list returns zero",
+      "function": "average",
+      "args": [[]],
+      "expect": 0,
+      "criterion": "average handles an empty list",
+      "defect": "EMPTY",
+      "hints": [
+        "What happens to your division when the list has nothing in it?",
+        "Dividing by zero raises an error. What should the function do before it divides? (a) divide anyway, (b) check the length first and return 0, (c) return the list",
+        "Add a check at the top: if len(grades) == 0, return 0."
+      ]
+    },
+    {
+      "name": "highest of four",
+      "function": "highest",
+      "args": [[80, 90, 100, 70]],
+      "expect": 100,
+      "criterion": "highest returns the largest grade",
+      "defect": "MAX",
+      "hints": [
+        "Read your highest function out loud and say what it returns.",
+        "Which one gives the largest value? (a) min, (b) max, (c) sum",
+        "min returns the smallest. You want max."
+      ]
+    },
+    {
+      "name": "highest of one",
+      "function": "highest",
+      "args": [[95]],
+      "expect": 95,
+      "criterion": "highest works on a one-item list",
+      "defect": "MAX1"
+    }
+  ]
+}
