@@ -1,6 +1,6 @@
 # Session State (WS4) Implementation Guide
 
-Dec 10, 2026 · Jossie
+Dec 10, 2026 · Jossie Gates Team 1
 
 ## Summary
 
@@ -16,7 +16,7 @@ The work is on the `session-state` branch of `Kazeem-Aremu/490_project`, in [pul
 | AI conversation resume (`AI_Conversations`) | Existing; resume bug fixed |
 | Path A question flow (AI writes questions, scores answers) | Not built |
 | `student-portal` reading and showing session state | Progress card built; not connected |
-| Path B hint tracking | Not built |
+| Path B hint tracking | Not connected |
 | Verifying who the student is (login token) | Not built; affects the whole server |
 
 ## How it works
@@ -59,7 +59,7 @@ One row per submission, created by `Server/setup_review_sessions.sql`. Path A an
 | `evaluator_version` | text | Router version, currently `v0.2` | `routeSubmission` |
 | `created_at`, `updated_at` | timestamptz | When the session started and last changed (a trigger keeps `updated_at` current) | Automatic |
 
-The chat history is not in this table. It stays in `AI_Conversations` (`Responses` and `Tokens_used`), whose `id` is the same submission id.
+The chat history is in `AI_Conversations` (`Responses` and `Tokens_used`), whose `id` is the same submission id.
 
 Row level security is on with no policies, so only the server's secret key can read or write the table; the browser's publishable key cannot.
 
@@ -138,15 +138,6 @@ Design choices to keep:
 - Re-routing the same submission updates its row and keeps the existing progress fields; only a new submission raises `attempt_number`.
 - REJECTED uploads don't create a session, matching the router's rule that they don't count as an attempt.
 
-## Setup and testing
-
-The whole setup takes about 15 minutes in GitHub Codespaces, with nothing installed locally.
-
-1. **Create the table once.** In the Supabase dashboard, open SQL Editor, paste all of `Server/setup_review_sessions.sql` and run it. Only one person needs to do this per database. Do not run `test_database_schema.sql` on the team database.
-2. **Set the keys.** Add `SUPABASE_URL`, `SUPABASE_SECRET_KEY` and `ANTHROPIC_API_KEY` as Codespaces secrets (GitHub Settings → Codespaces → Secrets) or in `Server/.env`, which must never be committed. The URL has nothing after `.supabase.co`. The key starts with `sb_secret_`; the publishable key will not work.
-3. **Install packages:** `python -m pip install -r Server/requirements.txt`. Use `python -m pip` so the packages go to the same Python that runs the server.
-4. **Start the server:** `python Server/SocketServer.py`. Expect both `Listening on 127.0.0.1:8342` and `WebSocket listening on ws://127.0.0.1:8343`.
-5. **Run the checks** in a second terminal: `python Server/check_session_state.py` (add `--ai` to also test one real AI reply). It uses the test rows in `Server/seed_ids.json` and prints PASS or FAIL for each feature, 9 checks without `--ai`.
 
 ### Testing in a separate practice database
 
@@ -159,6 +150,17 @@ python Server/check_session_state.py
 ```
 
 Put the team's file back before committing: `rm Server/seed_ids.json`, then `mv Server/seed_ids.real.json Server/seed_ids.json`. Never run the seeder's `--clean` against the team database; it deletes the shared test rows.
+
+## Testing setup
+
+The whole setup takes about 15 minutes in GitHub Codespaces, with nothing installed locally.
+
+1. **Create the table once.** In the practice Supabase dashboard, open SQL Editor, paste all of `Server/setup_review_sessions.sql` and run it. Only one person needs to do this per database. Do not run `test_database_schema.sql` on the team database.
+2. **Set the keys.** Add `SUPABASE_URL`, `SUPABASE_SECRET_KEY` and `ANTHROPIC_API_KEY` as Codespaces secrets (GitHub Settings → Codespaces → Secrets) or in `Server/.env`, which must never be committed. The URL has nothing after `.supabase.co`. The key starts with `sb_secret_`; the publishable key will not work.
+3. **Install packages:** `python -m pip install -r Server/requirements.txt`. Use `python -m pip` so the packages go to the same Python that runs the server.
+4. **Start the server:** `python Server/SocketServer.py`. Expect both `Listening on 127.0.0.1:8342` and `WebSocket listening on ws://127.0.0.1:8343`.
+5. **Run the checks** in a second terminal: `python Server/check_session_state.py` (add `--ai` to also test one real AI reply). It uses the test rows in `Server/seed_ids.json` and prints PASS or FAIL for each feature, 9 checks without `--ai`.
+
 
 ### Errors seen during setup
 
@@ -206,7 +208,7 @@ Replace the trusted `USERID` with the student's Supabase login token, checked by
 
 ### 4. Path B hints (Team 2)
 
-Path B can use the same session row (`path` = `B`). For its hint ladder (Tier 1 to Tier 3, then escalate, per `Docs/Feedback_Boundaries.md`), add a separate `Path_B_Hints` table, one row per hint linked by `submission_id`, and a `recordHint` endpoint that refuses past the limit. Read the limit from a setting: it is still marked TBD in the docs. Confirm the design with Portia Ogbuja, the listed owner.
+Path B can use the same session row (`path` = `B`). For its hint ladder (Tier 1 to Tier 3, then escalate, per `Docs/Feedback_Boundaries.md`), add a separate `Path_B_Hints` table, one row per hint linked by `submission_id`, and a `recordHint` endpoint that refuses past the limit. Read the limit from a setting.
 
 ## Known issues and open decisions
 
